@@ -11,8 +11,18 @@ import { ClassEligibilityBadge } from "@/components/ClassEligibilityBadge";
 import { useLanguage } from "@/i18n/LanguageProvider";
 import { cn } from "@/lib/utils";
 
-/** How many days ahead the strip reaches (the schedule loads five weeks). */
+/** The strip always shows at least these days ahead… */
 export const AGENDA_DAYS = 28;
+/** …and reaches the last scheduled class, up to about a year. */
+export const AGENDA_MAX_DAYS = 371;
+
+/** Days on the strip: from today to the last day with a class (min 4 weeks). */
+export function agendaLength(today: string, dayKeys: Iterable<string>): number {
+  let last = today;
+  for (const k of dayKeys) if (k > last) last = k;
+  const span = Math.round((Date.parse(`${last}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`)) / 86_400_000) + 1;
+  return Math.min(AGENDA_MAX_DAYS, Math.max(AGENDA_DAYS, span));
+}
 
 /** "2026-10-13" + n days, on the studio's calendar. */
 export const addDayKey = (key: string, n: number) =>
@@ -52,12 +62,23 @@ export function MobileDayAgenda({ events, closures = [], initialDay }: {
   const { t } = useTranslation();
   const { language } = useLanguage();
   const locale = language === "es" ? "es-CR" : "en-US";
-  const days = useMemo(() => agendaDays(), []);
-  const today = days[0];
   const byDay = useMemo(() => classesByDay(events), [events]);
+  // The strip reaches every scheduled class (before: only 4 weeks, so later
+  // classes could not be reached on a phone).
+  const days = useMemo(() => {
+    const now = new Date();
+    return agendaDays(now, agendaLength(spaDateKey(now), byDay.keys()));
+  }, [byDay]);
+  const today = days[0];
   const closedOn = useMemo(() => new Map(closures.map((c) => [c.closed_date, c])), [closures]);
 
   const [selected, setSelected] = useState(() => (initialDay && days.includes(initialDay) ? initialDay : today));
+  // A shared link to a later day (?day=) opens on it once that day is on the strip.
+  const openedInitial = useRef(false);
+  useEffect(() => {
+    if (openedInitial.current || !initialDay) return;
+    if (days.includes(initialDay)) { openedInitial.current = true; setSelected(initialDay); }
+  }, [days, initialDay]);
   const [dir, setDir] = useState(0);
   const go = (key: string) => {
     if (!days.includes(key) || key === selected) return;

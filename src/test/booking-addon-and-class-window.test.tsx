@@ -94,3 +94,13 @@ describe("Classes pages: sessions shown", () => {
     expect(src).toContain("addDays(weekStart, 371)");
   });
 });
+
+describe("Phone schedule strip", () => {
+  it("reaches the last scheduled class (min 4 weeks, max ~1 year)", async () => {
+    const { agendaLength, AGENDA_DAYS, AGENDA_MAX_DAYS } = await import("@/components/MobileDayAgenda");
+    expect(agendaLength("2026-12-04", [])).toBe(AGENDA_DAYS);
+    expect(agendaLength("2026-12-04", ["2026-12-10"])).toBe(AGENDA_DAYS);
+    expect(agendaLength("2026-12-04", ["2027-01-21", "2026-12-10"])).toBe(49);
+    expect(agendaLength("2026-12-04", ["2028-06-01"])).toBe(AGENDA_MAX_DAYS);
+  });
+});
