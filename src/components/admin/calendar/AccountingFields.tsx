@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { CheckCircle2, Info } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { CheckCircle2, Info, Plus, X } from "lucide-react";
 
 // Agenda → Contabilidad. The database turns an entry (or a website booking)
 // into a row of Contabilidad once it has Cliente, Tratamiento, Cobrar (Price
@@ -90,7 +91,7 @@ export interface AccountingFieldValues {
  * line saying whether this goes to Contabilidad by itself.
  */
 export function AccountingFields({
-  values, onChange, suggestions, idPrefix, missing, offsitePlace, dense,
+  values, onChange, suggestions, idPrefix, missing, offsitePlace, dense, hideTherapists, passNote,
 }: {
   values: AccountingFieldValues;
   onChange: (key: keyof AccountingFieldValues, value: string) => void;
@@ -100,12 +101,17 @@ export function AccountingFields({
   /** The entry's off-site place, offered when Out call is picked. */
   offsitePlace?: string;
   dense?: boolean;
+  /** The agenda shows Terapeuta / 2º terapeuta with their treatments instead. */
+  hideTherapists?: boolean;
+  /** Said after "Pasa sola a Contabilidad" (e.g. how many rows). */
+  passNote?: string;
 }) {
   const h = dense ? "h-9 text-sm" : "h-9";
   const sp = dense ? "space-y-1.5" : "space-y-1";
   return (
     <>
       <div className="grid grid-cols-2 gap-2 items-end">
+        {!hideTherapists && (<>
         <div className={sp}>
           <Label className="text-xs">Terapeuta</Label>
           <Input value={values.therapist} onChange={(e) => onChange("therapist", e.target.value)} placeholder="ej. Jenny" list={`${idPrefix}-therapists`} className={h} />
@@ -114,6 +120,7 @@ export function AccountingFields({
           <Label className="text-xs">2º terapeuta <span className="text-muted-foreground">(parejas)</span></Label>
           <Input value={values.therapist2} onChange={(e) => onChange("therapist2", e.target.value)} placeholder="solo si son 2" list={`${idPrefix}-therapists`} className={h} />
         </div>
+        </>)}
         <div className={sp}>
           <Label className="text-xs">On / Out Call</Label>
           <select
@@ -142,7 +149,7 @@ export function AccountingFields({
       {missing.length === 0 ? (
         <p className="flex items-start gap-1.5 text-[11px] text-emerald-700 dark:text-emerald-400">
           <CheckCircle2 className="h-3.5 w-3.5 mt-px shrink-0" />
-          <span>Pasa sola a <strong>Contabilidad</strong>{values.therapist2.trim() ? " (2 filas, el monto dividido entre 2)" : ""}. Si cambias algo aquí, se actualiza allá.</span>
+          <span>Pasa sola a <strong>Contabilidad</strong>{passNote ?? (values.therapist2.trim() ? " (2 filas, el monto dividido entre 2)" : "")}. Si cambias algo aquí, se actualiza allá.</span>
         </p>
       ) : (
         <p className="flex items-start gap-1.5 text-[11px] text-muted-foreground">
@@ -151,5 +158,183 @@ export function AccountingFields({
         </p>
       )}
     </>
+  );
+}
+
+// ── Several treatments per therapist (agenda entries) ───────────────────────
+// The Terapeuta's 1st treatment is the entry's Tratamiento + Cobrar. Her 2nd–4th
+// and the 2º terapeuta's own (up to 4) live in extra_treatments, each with a
+// fixed slot so its row in Contabilidad stays the same one:
+//   t = 1 → slots 2–4, t = 2 → slots 5–8 (see accounting_sync_source).
+
+export const MAX_TREATMENTS_PER_THERAPIST = 4;
+
+export interface ExtraTreatment {
+  slot: number;
+  t: 1 | 2;
+  treatment: string;
+  /** As typed (the form); a number once saved. */
+  amount: string;
+}
+
+// A type (not an interface) so it fits the database's Json.
+export type ExtraTreatmentSaved = {
+  slot: number;
+  t: 1 | 2;
+  treatment: string | null;
+  amount: number | null;
+};
+
+const SLOT_RANGE: Record<1 | 2, [number, number]> = { 1: [2, 4], 2: [5, 8] };
+
+/** The first free slot for one more treatment of this therapist (null = already 4). */
+export function nextExtraSlot(extras: ExtraTreatment[], t: 1 | 2): number | null {
+  const [lo, hi] = SLOT_RANGE[t];
+  const used = new Set(extras.filter((x) => x.t === t).map((x) => x.slot));
+  for (let s = lo; s <= hi; s++) if (!used.has(s)) return s;
+  return null;
+}
+
+/** Saved list → the form's (amounts as text), bad items dropped. */
+export function extrasToForm(raw: unknown): ExtraTreatment[] {
+  if (!Array.isArray(raw)) return [];
+  const out: ExtraTreatment[] = [];
+  for (const x of raw as any[]) {
+    const t = x?.t === 1 || x?.t === 2 ? x.t : null;
+    const slot = Number(x?.slot);
+    if (!t || !Number.isInteger(slot) || slot < SLOT_RANGE[t as 1 | 2][0] || slot > SLOT_RANGE[t as 1 | 2][1]) continue;
+    if (out.some((o) => o.slot === slot)) continue;
+    out.push({ slot, t, treatment: typeof x.treatment === "string" ? x.treatment : "", amount: x.amount != null && x.amount !== "" ? String(Number(x.amount)) : "" });
+  }
+  return out.sort((a, b) => a.slot - b.slot);
+}
+
+/**
+ * The form's list → what is saved. Empty lines go; the 2º terapeuta's go when
+ * there is no 2º terapeuta. `parse` is the Cobrar parser (undefined = not a
+ * number) — the first bad amount is returned as an error instead.
+ */
+export function extrasToSave(
+  extras: ExtraTreatment[],
+  hasTherapist2: boolean,
+  parse: (s: string) => number | null | undefined,
+): { items: ExtraTreatmentSaved[]; badSlot: number | null } {
+  const items: ExtraTreatmentSaved[] = [];
+  for (const x of extras) {
+    if (x.t === 2 && !hasTherapist2) continue;
+    const treatment = x.treatment.replace(/\s+/g, " ").trim();
+    const amount = parse(x.amount);
+    if (amount === undefined) return { items: [], badSlot: x.slot };
+    if (!treatment && amount == null) continue;
+    items.push({ slot: x.slot, t: x.t, treatment: treatment || null, amount });
+  }
+  return { items, badSlot: null };
+}
+
+/** How many rows of Contabilidad the entry gives, and what is missing (mirrors the database). */
+export function entryAccountingRows(d: {
+  client: string; therapist: string; therapist2: string;
+  treatment: string; cost: number | null | undefined;
+  extras: ExtraTreatment[]; parse: (s: string) => number | null | undefined;
+}): { rows: number; missing: string[] } {
+  const missing: string[] = [];
+  if (!d.client.trim()) missing.push("Cliente");
+  if (!d.therapist.trim()) missing.push("Terapeuta");
+  const t2 = !!d.therapist2.trim();
+  const ok = (tr: string, am: number | null | undefined) => !!tr.trim() && am != null && Number.isFinite(am) && am >= 0;
+  const extraOk = d.extras.filter((x) => (x.t === 1 || t2) && ok(x.treatment, d.parse(x.amount)));
+  const firstOk = ok(d.treatment, d.cost);
+  const t2Own = t2 && d.extras.some((x) => x.t === 2);
+  let rows = extraOk.length + (firstOk ? (t2 && !t2Own ? 2 : 1) : 0);
+  if (rows === 0) {
+    if (!d.treatment.trim()) missing.push("Tratamiento");
+    if (d.cost == null) missing.push("Cobrar");
+  }
+  if (missing.length) rows = 0;
+  return { rows, missing };
+}
+
+/**
+ * Terapeuta + her treatments (Tratamiento · Cobrar, up to 4), then the
+ * 2º terapeuta and his own (or the 1st one shared, split in half).
+ */
+export function TherapistTreatments({
+  therapist, therapist2, treatment, charge, extras, onChange, treatmentList, therapistList, idPrefix,
+}: {
+  therapist: string; therapist2: string; treatment: string; charge: string;
+  extras: ExtraTreatment[];
+  onChange: (patch: Partial<{ therapist: string; therapist2: string; treatment_label: string; charge_amount: string; extra_treatments: ExtraTreatment[] }>) => void;
+  /** datalist ids */
+  treatmentList: string; therapistList: string; idPrefix: string;
+}) {
+  const setExtra = (slot: number, patch: Partial<ExtraTreatment>) =>
+    onChange({ extra_treatments: extras.map((x) => (x.slot === slot ? { ...x, ...patch } : x)) });
+  const removeExtra = (slot: number) => onChange({ extra_treatments: extras.filter((x) => x.slot !== slot) });
+  const addExtra = (t: 1 | 2) => {
+    const slot = nextExtraSlot(extras, t);
+    if (slot != null) onChange({ extra_treatments: [...extras, { slot, t, treatment: "", amount: "" }].sort((a, b) => a.slot - b.slot) });
+  };
+
+  const line = (
+    key: string, n: number, tr: string, am: string,
+    setTr: (v: string) => void, setAm: (v: string) => void, onRemove?: () => void,
+  ) => (
+    <div key={key} className="grid grid-cols-[1fr_6.5rem_2rem] gap-2 items-end">
+      <div className="space-y-1">
+        <Label className="text-xs">{n === 1 ? "Tratamiento y minutos" : `Tratamiento ${n}`}</Label>
+        <Input value={tr} onChange={(e) => setTr(e.target.value)} placeholder={n === 1 ? "ej. HS Couple Massage 90 mins" : "ej. Pure Bliss 60 min"} list={treatmentList} className="h-9" />
+      </div>
+      <div className="space-y-1">
+        <Label className="text-xs">Cobrar ($)</Label>
+        <Input value={am} onChange={(e) => setAm(e.target.value)} placeholder="ej. 262" inputMode="decimal" className="h-9" />
+      </div>
+      {onRemove ? (
+        <Button type="button" variant="ghost" size="icon" className="h-9 w-8 text-muted-foreground hover:text-destructive" onClick={onRemove} aria-label={`Quitar tratamiento ${n}`}>
+          <X className="h-4 w-4" />
+        </Button>
+      ) : <div />}
+    </div>
+  );
+
+  const mine = extras.filter((x) => x.t === 1);
+  const his = extras.filter((x) => x.t === 2);
+  const t2 = therapist2.trim();
+
+  return (
+    <div className="space-y-3 rounded-lg border border-border/70 bg-background/40 p-3">
+      <div className="space-y-2">
+        <div className="space-y-1">
+          <Label className="text-xs" htmlFor={`${idPrefix}-t1`}>Terapeuta</Label>
+          <Input id={`${idPrefix}-t1`} value={therapist} onChange={(e) => onChange({ therapist: e.target.value })} placeholder="ej. Jenny" list={therapistList} className="h-9" />
+        </div>
+        {line("first", 1, treatment, charge, (v) => onChange({ treatment_label: v }), (v) => onChange({ charge_amount: v }))}
+        {mine.map((x, i) =>
+          line(`s${x.slot}`, i + 2, x.treatment, x.amount, (v) => setExtra(x.slot, { treatment: v }), (v) => setExtra(x.slot, { amount: v }), () => removeExtra(x.slot)),
+        )}
+        {mine.length + 1 < MAX_TREATMENTS_PER_THERAPIST && (
+          <Button type="button" variant="outline" size="sm" className="h-8 text-xs" onClick={() => addExtra(1)}>
+            <Plus className="h-3.5 w-3.5 mr-1" /> Agregar tratamiento ({mine.length + 1} de {MAX_TREATMENTS_PER_THERAPIST})
+          </Button>
+        )}
+      </div>
+
+      <div className="space-y-2 border-t border-border/60 pt-3">
+        <div className="space-y-1">
+          <Label className="text-xs" htmlFor={`${idPrefix}-t2`}>2º terapeuta <span className="text-muted-foreground">(parejas)</span></Label>
+          <Input id={`${idPrefix}-t2`} value={therapist2} onChange={(e) => onChange({ therapist2: e.target.value })} placeholder="solo si son 2" list={therapistList} className="h-9" />
+        </div>
+        {t2 && his.map((x, i) =>
+          line(`s${x.slot}`, i + 1, x.treatment, x.amount, (v) => setExtra(x.slot, { treatment: v }), (v) => setExtra(x.slot, { amount: v }), () => removeExtra(x.slot)),
+        )}
+        {t2 && his.length === 0 && (
+          <p className="text-[11px] text-muted-foreground">Comparte el primer tratamiento: en Contabilidad el monto se divide entre los 2. Si hace otro, agrégalo aquí.</p>
+        )}
+        {t2 && his.length < MAX_TREATMENTS_PER_THERAPIST && (
+          <Button type="button" variant="outline" size="sm" className="h-8 text-xs" onClick={() => addExtra(2)}>
+            <Plus className="h-3.5 w-3.5 mr-1" /> Agregar tratamiento de {t2} ({his.length} de {MAX_TREATMENTS_PER_THERAPIST})
+          </Button>
+        )}
+      </div>
+    </div>
   );
 }

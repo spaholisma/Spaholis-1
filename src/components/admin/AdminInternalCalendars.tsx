@@ -20,7 +20,7 @@ import { CalendarGroupsBar, type CalendarGroup } from "./CalendarGroupsBar";
 import { readableOn, PALETTE } from "./AttendeeLabelPicker";
 import { BookingEditModal } from "./calendar/BookingEditModal";
 import { parseCharge, type CalendarBooking } from "./calendar/calendarUtils";
-import { AccountingFields, accountingMissing, mergeOptions, useAccountingSuggestions } from "./calendar/AccountingFields";
+import { AccountingFields, mergeOptions, useAccountingSuggestions, TherapistTreatments, entryAccountingRows, extrasToForm, extrasToSave, type ExtraTreatment } from "./calendar/AccountingFields";
 import { LinkifiedText, extractLinks, renameLinkInText, prettyUrl, normalizeLinkInput, sanitizeLinkLabel, type ParsedLink } from "./LinkifiedText";
 import { Checkbox } from "@/components/ui/checkbox";
 import { CalendarSearch } from "./calendar/CalendarSearch";
@@ -75,6 +75,8 @@ export interface CalendarEntry {
   therapist2?: string | null;
   call_type?: string | null;
   call_place?: string | null;
+  /** The Terapeuta's 2nd–4th treatments and the 2º terapeuta's own: [{slot, t, treatment, amount}]. */
+  extra_treatments?: unknown;
   /** Shared by every occurrence of a repeating entry. Null when standalone. */
   series_id: string | null;
   recurrence: string;
@@ -316,6 +318,7 @@ const emptyForm = {
   therapist2: "",
   call_type: "",
   call_place: "",
+  extra_treatments: [] as ExtraTreatment[],
   recurrence: "none" as Recurrence,
   recurrence_until: "",
 };
@@ -358,14 +361,30 @@ export function notificationsLine(f: { client_email: string; client_reminder_hou
   return parts.join(" · ");
 }
 
+/** The extra treatments of an entry, saved or as typed in the form. */
+export function extraTreatmentsOf(raw: unknown): { t: 1 | 2; treatment: string; amount: number | null }[] {
+  if (!Array.isArray(raw)) return [];
+  return (raw as any[])
+    .filter((x) => x && (x.t === 1 || x.t === 2))
+    .sort((a, b) => Number(a.slot) - Number(b.slot))
+    .map((x) => {
+      const n = x.amount === "" || x.amount == null ? null : Number(String(x.amount).replace(/[$,\s]/g, ""));
+      return { t: x.t, treatment: typeof x.treatment === "string" ? x.treatment.trim() : "", amount: n != null && Number.isFinite(n) ? n : null };
+    })
+    .filter((x) => x.treatment || x.amount != null);
+}
+
 /** The booking details of an entry as one short line, for lists and cards. */
 export function bookingDetailsLine(e: Partial<CalendarEntry>): string {
   const parts: string[] = [];
   if (e.client_name) parts.push(e.client_name);
-  if (e.treatment_label) parts.push(e.treatment_label);
+  const extras = extraTreatmentsOf(e.extra_treatments);
+  const treatments = [e.treatment_label, ...extras.map((x) => x.treatment)].map((t) => (t ?? "").trim()).filter(Boolean);
+  if (treatments.length) parts.push(treatments.join(" + "));
   const who = [e.therapist, e.therapist2].map((t) => (t ?? "").trim()).filter(Boolean).join(" y ");
   if (who) parts.push(who);
-  if (e.charge_amount != null) parts.push(`Cobrar $${Number(e.charge_amount).toLocaleString("en-US", { maximumFractionDigits: 2 })}`);
+  const amounts = [e.charge_amount, ...extras.map((x) => x.amount)].filter((a): a is number => a != null && Number.isFinite(Number(a))).map(Number);
+  if (amounts.length) parts.push(`Cobrar $${amounts.reduce((a, b) => a + b, 0).toLocaleString("en-US", { maximumFractionDigits: 2 })}${amounts.length > 1 ? " en total" : ""}`);
   if (e.booked_by) parts.push(`Reservó: ${e.booked_by}`);
   if (e.confirmed_by) parts.push(`Confirmó: ${e.confirmed_by}`);
   if (e.commission_to) parts.push(`Comisiona: ${e.commission_to}`);
@@ -836,6 +855,7 @@ export function AdminInternalCalendars({ restrictToTreatment = false, readOnly =
       therapist2: entry.therapist2 ?? "",
       call_type: entry.call_type ?? "",
       call_place: entry.call_place ?? "",
+      extra_treatments: extrasToForm(entry.extra_treatments),
       recurrence: (entry.recurrence as Recurrence) ?? "none",
       recurrence_until: entry.recurrence_until ?? "",
     });
@@ -870,6 +890,8 @@ export function AdminInternalCalendars({ restrictToTreatment = false, readOnly =
     }
     const charge = parseCharge(form.charge_amount);
     if (charge === undefined) { setDetailsOpen(true); toast.error("Cobrar: escribe solo el monto, por ejemplo 262 o 262.50"); return; }
+    const extras = extrasToSave(form.extra_treatments, !!(form.therapist.trim() && form.therapist2.trim()), parseCharge);
+    if (extras.badSlot != null) { setDetailsOpen(true); toast.error("Cobrar de un tratamiento: escribe solo el monto, por ejemplo 97 o 97.50"); return; }
     const detailLink = form.link_url.trim() ? normalizeLinkInput(form.link_url) : null;
     if (form.link_url.trim() && !detailLink) { setDetailsOpen(true); toast.error("Link: escribe una dirección web válida (https://…)"); return; }
     setSaving(true);
@@ -920,6 +942,7 @@ export function AdminInternalCalendars({ restrictToTreatment = false, readOnly =
       therapist2: form.therapist.trim() ? (form.therapist2.trim() || null) : null,
       call_type: form.call_type === "on" || form.call_type === "out" ? form.call_type : null,
       call_place: form.call_type === "out" ? (form.call_place.trim() || null) : null,
+      extra_treatments: extras.items,
       // Only meaningful on "Horario terapeutas" blocks — capacity cap for the
       // website. Shifts (per-therapist hours) replace the flat count.
       ...(() => {
@@ -1694,6 +1717,20 @@ export function AdminInternalCalendars({ restrictToTreatment = false, readOnly =
                 {!viewerDetail.booking && viewerDetail.treatment_label && (
                   <p><span className="text-muted-foreground">Tratamiento:</span> <span className="font-medium">{viewerDetail.treatment_label}</span></p>
                 )}
+                {!viewerDetail.booking && extraTreatmentsOf(viewerDetail.extra_treatments).length > 0 && (
+                  <div>
+                    <span className="text-muted-foreground">Más tratamientos:</span>
+                    <ul className="ml-4 list-disc">
+                      {extraTreatmentsOf(viewerDetail.extra_treatments).map((x, i) => (
+                        <li key={i} className="font-medium">
+                          {x.treatment || "—"}
+                          {x.amount != null && <> · ${x.amount.toLocaleString("en-US", { maximumFractionDigits: 2 })}</>}
+                          {x.t === 2 && viewerDetail.therapist2 && <span className="text-muted-foreground font-normal"> ({viewerDetail.therapist2})</span>}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
                 {!viewerDetail.booking && viewerDetail.therapist && (
                   <p><span className="text-muted-foreground">Terapeuta:</span> <span className="font-medium">{[viewerDetail.therapist, viewerDetail.therapist2].filter(Boolean).join(" y ")}</span></p>
                 )}
@@ -2158,7 +2195,7 @@ export function AdminInternalCalendars({ restrictToTreatment = false, readOnly =
             {!form.is_all_day && (
               <FoldSection
                 title="Detalles de la reserva"
-                summary={bookingDetailsLine({ client_name: form.client_name, treatment_label: form.treatment_label, therapist: form.therapist, therapist2: form.therapist2, charge_amount: parseCharge(form.charge_amount) ?? null, booked_by: form.booked_by, confirmed_by: form.confirmed_by, commission_to: form.commission_to })}
+                summary={bookingDetailsLine({ client_name: form.client_name, treatment_label: form.treatment_label, therapist: form.therapist, therapist2: form.therapist2, charge_amount: parseCharge(form.charge_amount) ?? null, extra_treatments: form.therapist2.trim() ? form.extra_treatments : form.extra_treatments.filter((x) => x.t === 1), booked_by: form.booked_by, confirmed_by: form.confirmed_by, commission_to: form.commission_to })}
                 open={detailsOpen}
                 onToggle={() => setDetailsOpen((o) => !o)}
               >
@@ -2171,26 +2208,6 @@ export function AdminInternalCalendars({ restrictToTreatment = false, readOnly =
                       onChange={(e) => setForm({ ...form, client_name: e.target.value })}
                       placeholder="ej. Peter"
                       list="cal-clients"
-                      className="h-9"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <Label className="text-xs">Tratamiento y minutos</Label>
-                    <Input
-                      value={form.treatment_label}
-                      onChange={(e) => setForm({ ...form, treatment_label: e.target.value })}
-                      placeholder="ej. HS Couple Massage 90 mins"
-                      list="cal-treatments"
-                      className="h-9"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <Label className="text-xs">Cobrar ($)</Label>
-                    <Input
-                      value={form.charge_amount}
-                      onChange={(e) => setForm({ ...form, charge_amount: e.target.value })}
-                      placeholder="ej. 262"
-                      inputMode="decimal"
                       className="h-9"
                     />
                   </div>
@@ -2225,14 +2242,36 @@ export function AdminInternalCalendars({ restrictToTreatment = false, readOnly =
                     />
                   </div>
                 </div>
-                <AccountingFields
-                  values={form}
-                  onChange={(k, v) => setForm((f) => ({ ...f, [k]: v }))}
-                  suggestions={accSuggest}
+                <TherapistTreatments
+                  therapist={form.therapist}
+                  therapist2={form.therapist2}
+                  treatment={form.treatment_label}
+                  charge={form.charge_amount}
+                  extras={form.extra_treatments}
+                  onChange={(patch) => setForm((f) => ({ ...f, ...patch }))}
+                  treatmentList="cal-treatments"
+                  therapistList="cal-therapists"
                   idPrefix="cal"
-                  offsitePlace={form.location === OFFSITE ? form.offsite_location : ""}
-                  missing={accountingMissing({ client: form.client_name, treatment: form.treatment_label, cost: parseCharge(form.charge_amount) ?? null, therapist: form.therapist })}
                 />
+                {(() => {
+                  const acc = entryAccountingRows({
+                    client: form.client_name, therapist: form.therapist, therapist2: form.therapist2,
+                    treatment: form.treatment_label, cost: parseCharge(form.charge_amount) ?? null,
+                    extras: form.extra_treatments, parse: parseCharge,
+                  });
+                  return (
+                    <AccountingFields
+                      values={form}
+                      onChange={(k, v) => setForm((f) => ({ ...f, [k]: v }))}
+                      suggestions={accSuggest}
+                      idPrefix="cal"
+                      hideTherapists
+                      passNote={acc.rows > 1 ? ` (${acc.rows} filas, una por tratamiento)` : ""}
+                      offsitePlace={form.location === OFFSITE ? form.offsite_location : ""}
+                      missing={acc.missing}
+                    />
+                  );
+                })()}
                 <div className="grid grid-cols-1 sm:grid-cols-[1fr_2fr] gap-2">
                   <div className="space-y-1">
                     <Label className="text-xs">Nombre del link</Label>

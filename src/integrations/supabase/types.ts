@@ -47,6 +47,7 @@ export type Database = {
           therapist2: string | null
           call_type: string | null
           call_place: string | null
+          extra_treatments: Json
           treatment_label: string | null
           client_email: string | null
           client_reminder_hours: number | null
@@ -91,6 +92,7 @@ export type Database = {
           therapist2?: string | null
           call_type?: string | null
           call_place?: string | null
+          extra_treatments?: Json
           treatment_label?: string | null
           client_email?: string | null
           client_reminder_hours?: number | null
@@ -135,6 +137,7 @@ export type Database = {
           therapist2?: string | null
           call_type?: string | null
           call_place?: string | null
+          extra_treatments?: Json
           treatment_label?: string | null
           client_email?: string | null
           client_reminder_hours?: number | null
