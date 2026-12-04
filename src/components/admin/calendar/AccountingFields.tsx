@@ -97,7 +97,7 @@ export const OUT_CALL_PCT = 45;
 /** "On call · 40%" / "Out call · 45%" when called outside hours, else null (normal hours). */
 export function callPayLabel(called: boolean, callType: string): string | null {
   if (!called) return null;
-  return callType === "out" ? `Out call · ${OUT_CALL_PCT}%` : `On call · ${ON_CALL_PCT}%`;
+  return callType === "out" ? `Out Call · ${OUT_CALL_PCT}%` : `On Call · ${ON_CALL_PCT}%`;
 }
 
 /**
@@ -115,7 +115,7 @@ export function CalledToggle({ id, name, called, callType, onChange }: {
         {name.trim() ? <>Se llamó a {name.trim()} fuera de horario</> : <>Se llamó fuera de horario</>}
       </label>
       {pay ? (
-        <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">{pay}</span>
+        <span className="rounded-full border border-emerald-600/30 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">{pay}</span>
       ) : (
         <span className="text-[11px] text-muted-foreground">Horario normal (su % de siempre)</span>
       )}
@@ -181,8 +181,9 @@ export function AccountingFields({
           </div>
         )}
         <div className={sp}>
-          <Label className="text-xs">¿Dónde es el tratamiento?</Label>
+          <Label className="text-xs" htmlFor={`${idPrefix}-where`}>On Call / Out Call <span className="font-normal text-muted-foreground">— ¿dónde se hace?</span></Label>
           <select
+            id={`${idPrefix}-where`}
             value={values.call_type}
             onChange={(e) => {
               const v = e.target.value;
@@ -191,9 +192,9 @@ export function AccountingFields({
             }}
             className="h-9 w-full rounded-md border border-border bg-background px-3 text-sm"
           >
-            <option value="">—</option>
-            <option value="on">En el Spa (HWC)</option>
-            <option value="out">Afuera (villa / hotel)</option>
+            <option value="">— Elige —</option>
+            <option value="on">On Call · en el Spa</option>
+            <option value="out">Out Call · afuera</option>
           </select>
         </div>
         {values.call_type === "out" ? (
@@ -203,6 +204,11 @@ export function AccountingFields({
           </div>
         ) : <div />}
       </div>
+      <p className="rounded-md bg-muted/50 px-2.5 py-2 text-[11px] leading-relaxed text-muted-foreground">
+        <strong className="text-foreground">On Call</strong> = se llamó al terapeuta fuera de horario y hace el tratamiento aquí en el Spa (<strong className="text-foreground">{ON_CALL_PCT}%</strong>).{" "}
+        <strong className="text-foreground">Out Call</strong> = fuera de horario y fuera del Spa (<strong className="text-foreground">{OUT_CALL_PCT}%</strong>).{" "}
+        Marca a cada terapeuta que se llamó fuera de horario; si no, va con su % de siempre.
+      </p>
       <datalist id={`${idPrefix}-therapists`}>{suggestions.therapist.map((v) => <option key={v} value={v} />)}</datalist>
       <datalist id={`${idPrefix}-locations`}>{suggestions.location.map((v) => <option key={v} value={v} />)}</datalist>
       {part !== "where" && note}

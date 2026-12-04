@@ -65,14 +65,14 @@ describe("Several treatments per therapist", () => {
     expect(screen.getAllByText("Horario normal (su % de siempre)")).toHaveLength(2);
     fireEvent.click(screen.getByLabelText("Se llamó a Jenny fuera de horario"));
     expect(JSON.parse(screen.getByTestId("called").textContent || "")).toEqual([false, true]);
-    expect(screen.getByText("On call · 40%")).toBeTruthy();
+    expect(screen.getByText("On Call · 40%")).toBeTruthy();
     expect(screen.getAllByText("Horario normal (su % de siempre)")).toHaveLength(1);
   });
 
   it("…and Out call 45% when the treatment is outside", () => {
     render(<Harness where="out" />);
     fireEvent.click(screen.getByLabelText("Se llamó a Susana fuera de horario"));
-    expect(screen.getByText("Out call · 45%")).toBeTruthy();
+    expect(screen.getByText("Out Call · 45%")).toBeTruthy();
     // No 2º terapeuta: no second switch.
     expect(screen.queryByLabelText(/Se llamó a Jenny/)).toBeNull();
   });

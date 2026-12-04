@@ -80,12 +80,14 @@ describe("Edit Booking: the same booking details", () => {
   const modal = read("src/components/admin/calendar/BookingEditModal.tsx");
   const sql = read("supabase/migrations/20261123140000_booking_staff_details.sql");
 
-  it("shows Reservó, Confirmó, Comisiona and the link under the notes", () => {
+  it("shows Reservó, Confirmó, Comisiona and the link in their own section", () => {
     expect(modal).toContain("Detalles de la reserva");
     for (const k of ["booked_by", "confirmed_by", "commission_to", "link_label", "link_url"]) {
       expect(modal).toContain(`setDetail("${k}")`);
     }
-    expect(modal.indexOf("Description / Notes")).toBeLessThan(modal.indexOf("Detalles de la reserva"));
+    // The redesigned window: Detalles de la reserva is a section; the notes have theirs at the end.
+    expect(modal).toContain('<FormSection icon={ClipboardList} title="Detalles de la reserva"');
+    expect(modal.indexOf('title="Detalles de la reserva"')).toBeLessThan(modal.indexOf('<FormSection icon={StickyNote} title="Notes"'));
   });
 
   it("reads them from the booking itself, and never blanks them before they are read", () => {

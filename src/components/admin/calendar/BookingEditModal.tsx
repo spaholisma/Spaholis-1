@@ -6,14 +6,15 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { CalendarDays, ClipboardList, Pencil, Trash2, CreditCard, Eye, EyeOff, Copy, Ban, Link2 as LinkIcon } from "lucide-react";
+import { CalendarDays, ClipboardList, Pencil, Trash2, CreditCard, Eye, EyeOff, Copy, Ban, Link2 as LinkIcon, UserRound, UsersRound, Sparkles, Clock, MapPin, Palette, StickyNote } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { parseCharge, type CalendarBooking } from "./calendarUtils";
 import { normalizeLinkInput, sanitizeLinkLabel } from "../LinkifiedText";
-import { AccountingFields, accountingMissing, mergeOptions, useAccountingSuggestions } from "./AccountingFields";
+import { AccountingFields, CalledToggle, accountingMissing, mergeOptions, useAccountingSuggestions } from "./AccountingFields";
+import { FormSection, SubHeading, DurationChip } from "./FormParts";
+import { format, parseISO } from "date-fns";
 import { bodyZoneNames, bodyZoneExtraLabel } from "@/components/booking/BodyZoneSelector";
 import { spaLocalToInstant, spaLocalParts } from "@/lib/businessHours";
 // Two decimals, like the cancellation email reception will get: $65.50, not $66.
@@ -266,7 +267,10 @@ export function BookingEditModal({ booking, open, onOpenChange, onSaved, service
         booked_by: row?.booked_by ?? "", confirmed_by: row?.confirmed_by ?? "", commission_to: row?.commission_to ?? "",
         link_url: row?.link_url ?? "", link_label: row?.link_label ?? "",
         treatment_label: row?.treatment_label ?? "", therapist: row?.therapist ?? "", therapist2: row?.therapist2 ?? "",
-        call_type: row?.call_type ?? "", call_place: row?.call_place ?? "",
+        // Not set yet: a room means the treatment is at the Spa, no room with a
+        // place means outside (copied as the place).
+        call_type: row?.call_type ?? (readOnly ? "" : booking.room_id ? "on" : booking.offsite_location ? "out" : ""),
+        call_place: row?.call_place ?? (!readOnly && !row?.call_type && !booking.room_id ? (booking.offsite_location ?? "") : ""),
         therapist_called: !!row?.therapist_called, therapist2_called: !!row?.therapist2_called,
       });
       setDetailsLoaded(!!row);
@@ -526,15 +530,40 @@ export function BookingEditModal({ booking, open, onOpenChange, onSaved, service
 
   if (!booking) return null;
 
+  const service = services.find((s) => s.id === form.service_id);
+  const lengthMin = minutesBetween(form.booking_time, form.end_time);
+  // What Contabilidad will call the treatment: the name typed here, else the service's.
+  const accTreatment = details.treatment_label.trim() || accSuggest.service_map[form.service_id] || "";
+  const whenLine = form.booking_date
+    ? `${format(parseISO(form.booking_date), "EEE d MMM yyyy")}${form.booking_time ? ` · ${form.booking_time}–${form.end_time}` : ""}`
+    : "";
+  const setRoom = (v: string) => {
+    update("room_id", v);
+    // The room says where the treatment is (Contabilidad): a room = en el Spa,
+    // no room = afuera, with the off-site place.
+    setDetails((d) => ({
+      ...d,
+      call_type: v ? "on" : "out",
+      call_place: !v && !d.call_place.trim() ? form.offsite_location : d.call_place,
+    }));
+  };
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg max-h-[90vh]">
-        <DialogHeader>
+      <DialogContent className="max-w-xl gap-0 p-0">
+        <DialogHeader className="sticky top-0 z-10 space-y-1.5 border-b border-border bg-background px-5 pb-3 pt-5 pr-12 text-left">
           <DialogTitle className="font-heading flex items-center gap-2">
             {readOnly ? <><Eye className="h-4 w-4" /> Booking details</> : <><Pencil className="h-4 w-4" /> Edit Booking</>}
           </DialogTitle>
+          <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
+            <span className="rounded-full border border-border bg-background px-2 py-0.5 text-[11px] font-semibold text-foreground/80">Website</span>
+            <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium capitalize text-foreground/80">{form.status}</span>
+            {form.guest_name && <span className="font-medium text-foreground">{form.guest_name}</span>}
+            {(service?.title || booking.service_title) && <><span aria-hidden>·</span><span>{service?.title || booking.service_title}</span></>}
+            {whenLine && <><span aria-hidden>·</span><span>{whenLine}</span></>}
+          </p>
         </DialogHeader>
-        <ScrollArea className="max-h-[60vh] pr-3">
+        <div className="px-5 py-4">
           <Tabs value={tab} onValueChange={setTab} className="w-full">
             <TabsList className="w-full grid grid-cols-2">
               <TabsTrigger value="details" className="text-xs gap-1"><CalendarDays className="h-3 w-3" /> Details</TabsTrigger>
@@ -542,166 +571,58 @@ export function BookingEditModal({ booking, open, onOpenChange, onSaved, service
             </TabsList>
 
             <TabsContent value="details" className="mt-4">
-              <fieldset disabled={readOnly} className="space-y-3 min-w-0 border-0 p-0 m-0">
-              <div className="space-y-1.5">
-                <Label className="text-xs">Title <span className="text-muted-foreground">(optional — shown on the calendar)</span></Label>
-                <Input
-                  value={form.title}
-                  onChange={(e) => update("title", e.target.value)}
-                  placeholder={booking?.guest_name && booking?.service_title ? `${booking.guest_name} — ${booking.service_title}` : "Custom calendar label"}
-                  className="h-9 text-sm"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label className="text-xs">Description / Notes <span className="text-muted-foreground">(internal)</span></Label>
-                <Textarea
-                  value={form.notes}
-                  onChange={(e) => update("notes", e.target.value)}
-                  placeholder="Add descriptive text about this booking…"
-                  className="min-h-[64px] text-sm"
-                />
-              </div>
-              <div className="rounded-md border border-border bg-muted/30 p-3 space-y-3">
-                <div>
-                  <p className="text-sm font-medium">Detalles de la reserva</p>
-                  <p className="text-xs text-muted-foreground">Cada dato en su campo, en vez de escribirlo en las notas. Cliente, servicio y precio están más abajo; Cobrar es lo que falta cobrarle, si no es el precio completo. A Contabilidad pasa el Price sin IVA (÷ 1.13).</p>
-                </div>
-                <div className="grid grid-cols-2 gap-3 items-end">
+              <fieldset disabled={readOnly} className="space-y-4 min-w-0 border-0 p-0 m-0">
+              <FormSection icon={UserRound} title="Client">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-1.5">
-                    <Label className="text-xs">Cobrar ($)</Label>
-                    <Input value={details.charge_amount} onChange={setDetail("charge_amount")} placeholder="ej. 131" inputMode="decimal" className="h-9 text-sm" />
+                    <Label className="text-xs">Name</Label>
+                    <Input value={form.guest_name} onChange={(e) => update("guest_name", e.target.value)} className="h-9 text-sm" />
                   </div>
                   <div className="space-y-1.5">
-                    <Label className="text-xs">Reservó (quién / por dónde)</Label>
-                    <Input value={details.booked_by} onChange={setDetail("booked_by")} placeholder="ej. WhatsApp Peter" list="bk-booked-by" className="h-9 text-sm" />
+                    <Label className="text-xs">Phone</Label>
+                    <Input value={form.guest_phone} onChange={(e) => update("guest_phone", e.target.value)} className="h-9 text-sm" />
                   </div>
-                  <div className="space-y-1.5">
-                    <Label className="text-xs">Confirmó</Label>
-                    <Input value={details.confirmed_by} onChange={setDetail("confirmed_by")} placeholder="ej. Mario / Maryeling" list="bk-confirmed-by" className="h-9 text-sm" />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label className="text-xs">Comisiona</Label>
-                    <Input value={details.commission_to} onChange={setDetail("commission_to")} placeholder="ej. Recepción" list="bk-commission" className="h-9 text-sm" />
-                  </div>
-                  <div className="space-y-1.5 col-span-2">
-                    <Label className="text-xs">Tratamiento <span className="text-muted-foreground">(nombre en Contabilidad)</span></Label>
-                    <Input
-                      value={details.treatment_label}
-                      onChange={setDetail("treatment_label")}
-                      placeholder={accSuggest.service_map[form.service_id] ? `Se usa: ${accSuggest.service_map[form.service_id]}` : "Elige de la lista"}
-                      list="bk-treatments"
-                      className="h-9 text-sm"
-                    />
+                  <div className="space-y-1.5 sm:col-span-2">
+                    <Label className="text-xs">Email</Label>
+                    <Input value={form.guest_email} onChange={(e) => update("guest_email", e.target.value)} className="h-9 text-sm" />
                   </div>
                 </div>
-                <AccountingFields
-                  values={details}
-                  onChange={(k, v) => setDetails((d) => ({ ...d, [k]: v }))}
-                  suggestions={accSuggest}
-                  idPrefix="bk"
-                  dense
-                  offsitePlace={form.offsite_location}
-                  missing={accountingMissing({
-                    client: form.guest_name,
-                    treatment: details.treatment_label || accSuggest.service_map[form.service_id] || "",
-                    cost: form.total_price !== "" ? Number(form.total_price) : null,
-                    therapist: details.therapist,
-                  }, "Price")}
-                />
-                <div className="grid grid-cols-2 gap-3 items-end">
-                  <div className="space-y-1.5 col-span-2">
-                    <Label className="text-xs">Nombre del link</Label>
-                    <Input value={details.link_label} onChange={setDetail("link_label")} placeholder="ej. Link CC" list="bk-link-labels" className="h-9 text-sm" />
-                  </div>
-                </div>
-                <div>
-                  <div className="space-y-1.5">
-                    <Label className="text-xs">Link</Label>
-                    <div className="flex items-center gap-1">
-                      <Input value={details.link_url} onChange={setDetail("link_url")} placeholder="https://…" inputMode="url" className="h-9 text-sm" />
-                      {normalizeLinkInput(details.link_url) && (
-                        <Button asChild type="button" variant="outline" size="sm" className="h-9 shrink-0 text-xs">
-                          <a href={normalizeLinkInput(details.link_url)!} target="_blank" rel="noopener noreferrer">
-                            <LinkIcon className="h-3.5 w-3.5 mr-1" /> Abrir
-                          </a>
-                        </Button>
-                      )}
-                    </div>
-                  </div>
-                </div>
-                <datalist id="bk-booked-by">{suggest.booked_by.map((v) => <option key={v} value={v} />)}</datalist>
-                <datalist id="bk-confirmed-by">{suggest.confirmed_by.map((v) => <option key={v} value={v} />)}</datalist>
-                <datalist id="bk-commission">{mergeOptions(accSuggest.hotel, suggest.commission_to).map((v) => <option key={v} value={v} />)}</datalist>
-                <datalist id="bk-treatments">{accSuggest.treatment.map((v) => <option key={v} value={v} />)}</datalist>
-                <datalist id="bk-link-labels">{suggest.link_label.map((v) => <option key={v} value={v} />)}</datalist>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
+              </FormSection>
+
+              <FormSection icon={Sparkles} title="Service">
                 <div className="space-y-1.5">
-                  <Label className="text-xs">Client Name</Label>
-                  <Input value={form.guest_name} onChange={(e) => update("guest_name", e.target.value)} className="h-9 text-sm" />
-                </div>
-                <div className="space-y-1.5">
-                  <Label className="text-xs">Email</Label>
-                  <Input value={form.guest_email} onChange={(e) => update("guest_email", e.target.value)} className="h-9 text-sm" />
-                </div>
-              </div>
-              <div className="space-y-1.5">
-                <Label className="text-xs">Phone</Label>
-                <Input value={form.guest_phone} onChange={(e) => update("guest_phone", e.target.value)} className="h-9 text-sm" />
-              </div>
-              <div className="space-y-1.5">
-                <Label className="text-xs">Service</Label>
-                <Select value={form.service_id} onValueChange={(v) => update("service_id", v)} disabled={!canEditAll}>
-                  <SelectTrigger className="h-9 text-sm"><SelectValue placeholder="Select service" /></SelectTrigger>
-                  <SelectContent>
-                    {services.map((s) => (
-                      <SelectItem key={s.id} value={s.id}>{s.title}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                {!readOnly && !canEditAll && (
-                  <p className="text-[11px] text-muted-foreground">Service, room and price can only be changed by an admin.</p>
-                )}
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <Label className="text-xs">Date</Label>
-                  <Input type="date" value={form.booking_date} onChange={(e) => update("booking_date", e.target.value)} className="h-9 text-sm" />
-                </div>
-                <div className="space-y-1.5">
-                  <Label className="text-xs">Start time</Label>
-                  <Input
-                    type="time"
-                    value={form.booking_time}
-                    onChange={(e) => {
-                      const newStart = e.target.value;
-                      // Drag the end along so the appointment keeps its length.
-                      setForm((f) => {
-                        const dur = minutesBetween(f.booking_time, f.end_time);
-                        return { ...f, booking_time: newStart, end_time: dur > 0 ? addMinutesHHMM(newStart, dur) : f.end_time };
-                      });
-                    }}
-                    className="h-9 text-sm"
-                  />
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <Label className="text-xs">Status</Label>
-                  <Select value={form.status} onValueChange={(v) => update("status", v)}>
-                    <SelectTrigger className="h-9 text-sm"><SelectValue /></SelectTrigger>
+                  <Label className="text-xs">Service</Label>
+                  <Select value={form.service_id} onValueChange={(v) => update("service_id", v)} disabled={!canEditAll}>
+                    <SelectTrigger className="h-9 text-sm"><SelectValue placeholder="Select service" /></SelectTrigger>
                     <SelectContent>
-                      {["pending", "confirmed", "paid", "completed", "cancelled"].map((s) => (
-                        <SelectItem key={s} value={s} className="capitalize">{s}</SelectItem>
+                      {services.map((s) => (
+                        <SelectItem key={s.id} value={s.id}>{s.title}</SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
+                  {!readOnly && !canEditAll && (
+                    <p className="text-[11px] text-muted-foreground">Service, room and price can only be changed by an admin.</p>
+                  )}
                 </div>
-                <div className="space-y-1.5">
-                  <Label className="text-xs">Price ($)</Label>
-                  <Input type="number" value={form.total_price} onChange={(e) => update("total_price", e.target.value)} disabled={!canEditAll} className="h-9 text-sm" />
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <Label className="text-xs">Status</Label>
+                    <Select value={form.status} onValueChange={(v) => update("status", v)}>
+                      <SelectTrigger className="h-9 text-sm"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        {["pending", "confirmed", "paid", "completed", "cancelled"].map((s) => (
+                          <SelectItem key={s} value={s} className="capitalize">{s}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label className="text-xs">Price ($)</Label>
+                    <Input type="number" value={form.total_price} onChange={(e) => update("total_price", e.target.value)} disabled={!canEditAll} className="h-9 text-sm" />
+                  </div>
                 </div>
-              </div>
+              </FormSection>
+
               {form.status === "cancelled" && booking && (() => {
                 const total = form.total_price ? parseFloat(form.total_price) : booking.total_price;
                 const already = booking.status === "cancelled";
@@ -784,10 +705,45 @@ export function BookingEditModal({ booking, open, onOpenChange, onSaved, service
                   </div>
                 );
               })()}
-              <div className="grid grid-cols-2 gap-3">
+
+              <FormSection icon={Clock} title="When">
+                <div className="space-y-1.5">
+                  <Label className="text-xs">Date</Label>
+                  <Input type="date" value={form.booking_date} onChange={(e) => update("booking_date", e.target.value)} className="h-9 text-sm" />
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <Label className="text-xs">Start</Label>
+                    <Input
+                      type="time"
+                      value={form.booking_time}
+                      onChange={(e) => {
+                        const newStart = e.target.value;
+                        // Drag the end along so the appointment keeps its length.
+                        setForm((f) => {
+                          const dur = minutesBetween(f.booking_time, f.end_time);
+                          return { ...f, booking_time: newStart, end_time: dur > 0 ? addMinutesHHMM(newStart, dur) : f.end_time };
+                        });
+                      }}
+                      className="h-9 text-sm"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label className="text-xs">End</Label>
+                    <Input type="time" value={form.end_time} onChange={(e) => update("end_time", e.target.value)} className="h-9 text-sm" />
+                  </div>
+                </div>
+                {form.booking_time && form.end_time && (
+                  lengthMin > 0
+                    ? <p className="-mt-1"><DurationChip mins={lengthMin} /></p>
+                    : <p className="text-[11px] text-destructive">End must be after start</p>
+                )}
+              </FormSection>
+
+              <FormSection icon={MapPin} title="Where">
                 <div className="space-y-1.5">
                   <Label className="text-xs">Room</Label>
-                  <Select value={form.room_id || "none"} onValueChange={(v) => update("room_id", v === "none" ? "" : v)} disabled={!canEditAll}>
+                  <Select value={form.room_id || "none"} onValueChange={(v) => setRoom(v === "none" ? "" : v)} disabled={!canEditAll}>
                     <SelectTrigger className="h-9 text-sm"><SelectValue placeholder="No room" /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="none">No room / off-site</SelectItem>
@@ -805,62 +761,160 @@ export function BookingEditModal({ booking, open, onOpenChange, onSaved, service
                     <p className="text-[11px] text-destructive">This room can't host this service (e.g. no shower). Pick another room.</p>
                   )}
                 </div>
-                <div className="space-y-1.5">
-                  <Label className="text-xs">End time</Label>
-                  <Input type="time" value={form.end_time} onChange={(e) => update("end_time", e.target.value)} className="h-9 text-sm" />
-                  {form.booking_time && form.end_time && (
-                    minutesBetween(form.booking_time, form.end_time) > 0
-                      ? <p className="text-[11px] text-muted-foreground">{minutesBetween(form.booking_time, form.end_time)} min</p>
-                      : <p className="text-[11px] text-destructive">End must be after start</p>
-                  )}
-                </div>
-              </div>
-
-              {/* Off-site place only makes sense with no room (at-your-location visits). */}
-              {!form.room_id && (
-                <div className="space-y-1.5">
-                  <Label className="text-xs">Off-site location <span className="text-muted-foreground">(where — hotel, villa, address)</span></Label>
-                  <Input value={form.offsite_location} onChange={(e) => update("offsite_location", e.target.value)} placeholder="e.g. Tree House · Villa Grace, La Reserva…" className="h-9 text-sm" />
-                </div>
-              )}
-
-              <label className="flex items-start gap-2 cursor-pointer rounded-md border border-amber-300/60 bg-amber-50/60 px-3 py-2">
-                <Checkbox
-                  className="mt-0.5"
-                  checked={form.blocks_availability}
-                  onCheckedChange={(v) => setForm((f) => ({ ...f, blocks_availability: v === true }))}
-                />
-                <span className="text-xs">
-                  Block website availability during this booking
-                  <span className="block text-[11px] text-muted-foreground">
-                    No online slots offered while this runs (e.g. an off-site event tying up the team). WhatsApp &amp; at-your-location requests stay open.
+                {/* Off-site place only makes sense with no room (at-your-location visits). */}
+                {!form.room_id && (
+                  <div className="space-y-1.5">
+                    <Label className="text-xs">Off-site location <span className="text-muted-foreground">(where — hotel, villa, address)</span></Label>
+                    <Input
+                      value={form.offsite_location}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        // Keep the Contabilidad place in step while it still matches.
+                        setDetails((d) => (d.call_type === "out" && d.call_place === form.offsite_location ? { ...d, call_place: v } : d));
+                        update("offsite_location", v);
+                      }}
+                      placeholder="e.g. Tree House · Villa Grace, La Reserva…"
+                      className="h-9 text-sm"
+                    />
+                  </div>
+                )}
+                <label className="flex items-start gap-2 cursor-pointer rounded-md border border-amber-300/60 bg-amber-50/60 px-3 py-2">
+                  <Checkbox
+                    className="mt-0.5"
+                    checked={form.blocks_availability}
+                    onCheckedChange={(v) => setForm((f) => ({ ...f, blocks_availability: v === true }))}
+                  />
+                  <span className="text-xs">
+                    Block website availability during this booking
+                    <span className="block text-[11px] text-muted-foreground">
+                      No online slots offered while this runs (e.g. an off-site event tying up the team). WhatsApp &amp; at-your-location requests stay open.
+                    </span>
                   </span>
-                </span>
-              </label>
+                </label>
+              </FormSection>
 
-              <div className="space-y-1.5">
-                <Label className="text-xs">Sub-calendar <span className="text-muted-foreground">(sets the color on the calendar)</span></Label>
-                <Select value={form.group_id || "none"} onValueChange={(v) => update("group_id", v === "none" ? "" : v)}>
-                  <SelectTrigger className="h-9 text-sm"><SelectValue placeholder="Color by status" /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="none">Default (color by status)</SelectItem>
-                    {groups.map((g) => (
-                      <SelectItem key={g.id} value={g.id}>
-                        <span className="inline-flex items-center gap-2">
-                          <span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ backgroundColor: g.color }} />
-                          {g.name}
-                        </span>
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+              <FormSection icon={ClipboardList} title="Detalles de la reserva" hint="Cada dato en su campo. Lo de aquí pasa solo a Contabilidad.">
+                <SubHeading icon={UserRound}>Cliente y reserva</SubHeading>
+                <p className="text-[11px] text-muted-foreground">
+                  Cliente en Contabilidad: <strong className="text-foreground">{form.guest_name.trim() || "— (escribe el nombre arriba)"}</strong>
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <Label className="text-xs">Reservó (quién / por dónde)</Label>
+                    <Input value={details.booked_by} onChange={setDetail("booked_by")} placeholder="ej. WhatsApp Peter" list="bk-booked-by" className="h-9 text-sm" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label className="text-xs">Confirmó</Label>
+                    <Input value={details.confirmed_by} onChange={setDetail("confirmed_by")} placeholder="ej. Mario / Maryeling" list="bk-confirmed-by" className="h-9 text-sm" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label className="text-xs">Comisiona</Label>
+                    <Input value={details.commission_to} onChange={setDetail("commission_to")} placeholder="ej. Recepción" list="bk-commission" className="h-9 text-sm" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label className="text-xs">Cobrar ($) <span className="font-normal text-muted-foreground">si falta cobrar</span></Label>
+                    <Input value={details.charge_amount} onChange={setDetail("charge_amount")} placeholder="ej. 131" inputMode="decimal" className="h-9 text-sm" />
+                  </div>
+                </div>
+
+                <SubHeading icon={Sparkles}>Tratamiento en Contabilidad</SubHeading>
+                <div className="space-y-1.5">
+                  <Input
+                    value={details.treatment_label}
+                    onChange={setDetail("treatment_label")}
+                    placeholder={accSuggest.service_map[form.service_id] ? `Se usa: ${accSuggest.service_map[form.service_id]}` : "Elige de la lista"}
+                    list="bk-treatments"
+                    className="h-9 text-sm"
+                    aria-label="Tratamiento en Contabilidad"
+                  />
+                  <p className="text-[11px] text-muted-foreground">
+                    {details.treatment_label.trim()
+                      ? "El nombre que escribiste."
+                      : accTreatment
+                        ? <>Vacío = se usa <strong className="text-foreground">{accTreatment}</strong> (el del servicio).</>
+                        : "Este servicio no tiene nombre en Contabilidad: elige uno de la lista."}
+                    {" "}El Costo es el Price sin IVA (÷ 1.13).
+                  </p>
+                </div>
+
+                <SubHeading icon={MapPin}>On Call / Out Call</SubHeading>
+                <AccountingFields
+                  values={details}
+                  onChange={(k, v) => setDetails((d) => ({ ...d, [k]: v }))}
+                  suggestions={accSuggest}
+                  idPrefix="bk"
+                  dense
+                  hideTherapists
+                  part="where"
+                  offsitePlace={form.offsite_location}
+                  missing={[]}
+                />
+
+                <SubHeading icon={UsersRound}>Terapeutas</SubHeading>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <Label className="text-xs" htmlFor="bk-t1">Terapeuta</Label>
+                    <Input id="bk-t1" value={details.therapist} onChange={setDetail("therapist")} placeholder="ej. Jenny" list="bk-therapists" className="h-9 text-sm" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label className="text-xs" htmlFor="bk-t2">2º terapeuta <span className="font-normal text-muted-foreground">(parejas)</span></Label>
+                    <Input id="bk-t2" value={details.therapist2} onChange={setDetail("therapist2")} placeholder="solo si son 2" list="bk-therapists" className="h-9 text-sm" />
+                  </div>
+                </div>
+                {details.therapist.trim() && (
+                  <div className="space-y-1.5">
+                    <CalledToggle id="bk-called1" name={details.therapist} called={details.therapist_called} callType={details.call_type}
+                      onChange={(v) => setDetails((d) => ({ ...d, therapist_called: v }))} />
+                    {details.therapist2.trim() && (
+                      <CalledToggle id="bk-called2" name={details.therapist2} called={details.therapist2_called} callType={details.call_type}
+                        onChange={(v) => setDetails((d) => ({ ...d, therapist2_called: v }))} />
+                    )}
+                  </div>
+                )}
+                <AccountingFields
+                  values={details}
+                  onChange={(k, v) => setDetails((d) => ({ ...d, [k]: v }))}
+                  suggestions={accSuggest}
+                  idPrefix="bk"
+                  part="note"
+                  missing={accountingMissing({
+                    client: form.guest_name,
+                    treatment: accTreatment,
+                    cost: form.total_price !== "" ? Number(form.total_price) : null,
+                    therapist: details.therapist,
+                  }, "Price")}
+                />
+
+                <SubHeading icon={LinkIcon}>Link</SubHeading>
+                <div className="grid grid-cols-1 sm:grid-cols-[1fr_2fr] gap-3">
+                  <div className="space-y-1.5">
+                    <Label className="text-xs">Nombre del link</Label>
+                    <Input value={details.link_label} onChange={setDetail("link_label")} placeholder="ej. Link CC" list="bk-link-labels" className="h-9 text-sm" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label className="text-xs">Link</Label>
+                    <div className="flex items-center gap-1">
+                      <Input value={details.link_url} onChange={setDetail("link_url")} placeholder="https://…" inputMode="url" className="h-9 text-sm" />
+                      {normalizeLinkInput(details.link_url) && (
+                        <Button asChild type="button" variant="outline" size="sm" className="h-9 shrink-0 text-xs">
+                          <a href={normalizeLinkInput(details.link_url)!} target="_blank" rel="noopener noreferrer">
+                            <LinkIcon className="h-3.5 w-3.5 mr-1" /> Abrir
+                          </a>
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+                <datalist id="bk-booked-by">{suggest.booked_by.map((v) => <option key={v} value={v} />)}</datalist>
+                <datalist id="bk-confirmed-by">{suggest.confirmed_by.map((v) => <option key={v} value={v} />)}</datalist>
+                <datalist id="bk-commission">{mergeOptions(accSuggest.hotel, suggest.commission_to).map((v) => <option key={v} value={v} />)}</datalist>
+                <datalist id="bk-treatments">{accSuggest.treatment.map((v) => <option key={v} value={v} />)}</datalist>
+                <datalist id="bk-therapists">{accSuggest.therapist.map((v) => <option key={v} value={v} />)}</datalist>
+                <datalist id="bk-link-labels">{suggest.link_label.map((v) => <option key={v} value={v} />)}</datalist>
+              </FormSection>
 
               {card && (
-                <div className="rounded-md border border-border bg-muted/30 p-3 space-y-2">
-                  <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
-                    <CreditCard className="h-3.5 w-3.5" /> Card on file
-                  </div>
+                <FormSection icon={CreditCard} title="Card on file">
                   <p className="text-sm font-mono text-foreground">
                     {revealed
                       ? revealed.replace(/(.{4})/g, "$1 ").trim()
@@ -883,8 +937,47 @@ export function BookingEditModal({ booking, open, onOpenChange, onSaved, service
                   </Button>
                   )}
                   <p className="text-[10px] text-muted-foreground">Charge via your terminal per the cancellation policy. Revealing is logged. CVV is never stored.</p>
-                </div>
+                </FormSection>
               )}
+
+              <FormSection icon={Palette} title="On the calendar">
+                <div className="space-y-1.5">
+                  <Label className="text-xs">Title <span className="text-muted-foreground">(optional — shown on the calendar)</span></Label>
+                  <Input
+                    value={form.title}
+                    onChange={(e) => update("title", e.target.value)}
+                    placeholder={booking?.guest_name && booking?.service_title ? `${booking.guest_name} — ${booking.service_title}` : "Custom calendar label"}
+                    className="h-9 text-sm"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs">Sub-calendar <span className="text-muted-foreground">(sets the color on the calendar)</span></Label>
+                  <Select value={form.group_id || "none"} onValueChange={(v) => update("group_id", v === "none" ? "" : v)}>
+                    <SelectTrigger className="h-9 text-sm"><SelectValue placeholder="Color by status" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">Default (color by status)</SelectItem>
+                      {groups.map((g) => (
+                        <SelectItem key={g.id} value={g.id}>
+                          <span className="inline-flex items-center gap-2">
+                            <span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ backgroundColor: g.color }} />
+                            {g.name}
+                          </span>
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </FormSection>
+
+              <FormSection icon={StickyNote} title="Notes" hint="Internal — the client never sees them.">
+                <Textarea
+                  value={form.notes}
+                  onChange={(e) => update("notes", e.target.value)}
+                  placeholder="Add descriptive text about this booking…"
+                  className="min-h-[64px] text-sm"
+                  aria-label="Description / Notes"
+                />
+              </FormSection>
               </fieldset>
             </TabsContent>
 
@@ -907,14 +1000,14 @@ export function BookingEditModal({ booking, open, onOpenChange, onSaved, service
               )}
             </TabsContent>
           </Tabs>
-        </ScrollArea>
+        </div>
         {readOnly ? (
-        <DialogFooter className="flex-row sm:flex-row items-center justify-end gap-2 sm:space-x-0 border-t border-border pt-3">
+        <DialogFooter className="sticky bottom-0 z-10 flex-row sm:flex-row items-center justify-end gap-2 sm:space-x-0 border-t border-border bg-background px-5 py-3">
           <span className="mr-auto text-[11px] uppercase tracking-wide text-muted-foreground">View only</span>
           <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>Close</Button>
         </DialogFooter>
         ) : (
-        <DialogFooter className="flex-row sm:flex-row flex-wrap items-center justify-between gap-2 sm:space-x-0 border-t border-border pt-3">
+        <DialogFooter className="sticky bottom-0 z-10 flex-row sm:flex-row flex-wrap items-center justify-between gap-2 sm:space-x-0 border-t border-border bg-background px-5 py-3">
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="destructive" size="sm" onClick={handleDelete} className="gap-1">
               <Trash2 className="h-3.5 w-3.5" /> Delete

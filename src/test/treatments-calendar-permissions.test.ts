@@ -33,7 +33,7 @@ describe("treatment admin (Susana)", () => {
   it("gets service, room and price in the form; a plain coordinator does not", () => {
     const modal = read("src/components/admin/calendar/BookingEditModal.tsx");
     expect(modal).toContain('onValueChange={(v) => update("service_id", v)} disabled={!canEditAll}');
-    expect(modal).toContain('onValueChange={(v) => update("room_id", v === "none" ? "" : v)} disabled={!canEditAll}');
+    expect(modal).toContain('onValueChange={(v) => setRoom(v === "none" ? "" : v)} disabled={!canEditAll}');
     expect(modal).toMatch(/update\("total_price", e\.target\.value\)\} disabled=\{!canEditAll\}/);
     expect(modal).toMatch(/const canEditAll = !readOnly && \(myRoles === null \|\| fullAdmin \|\| treatmentAdmin\)/);
   });

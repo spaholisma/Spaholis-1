@@ -25,6 +25,7 @@ import { LinkifiedText, extractLinks, renameLinkInText, prettyUrl, normalizeLink
 import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
 import { CalendarSearch } from "./calendar/CalendarSearch";
+import { FormSection, SectionIcon, SubHeading, formatDuration, DurationChip } from "./calendar/FormParts";
 
 type CalendarType = "treatment" | "retreat" | "class";
 
@@ -335,49 +336,6 @@ export { parseCharge };
  * A box of the entry form that opens and closes, so the form stays short.
  * Closed, it still shows a one-line summary of what is inside.
  */
-/** The round icon at the head of each part of the entry form. */
-function SectionIcon({ icon: Icon }: { icon: LucideIcon }) {
-  return (
-    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
-      <Icon className="h-4 w-4" />
-    </span>
-  );
-}
-
-/** One part of the entry form: icon, title, and its fields in a card. */
-function FormSection({
-  icon, title, hint, aside, children,
-}: { icon: LucideIcon; title: string; hint?: string; aside?: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <section className="space-y-3 rounded-xl border border-border/70 bg-card p-4 shadow-sm">
-      <div className="flex items-center gap-3">
-        <SectionIcon icon={icon} />
-        <div className="min-w-0 flex-1">
-          <h3 className="text-sm font-semibold leading-tight">{title}</h3>
-          {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
-        </div>
-        {aside}
-      </div>
-      {children}
-    </section>
-  );
-}
-
-/** A small heading inside a section (e.g. "Cliente y reserva"). */
-function SubHeading({ icon: Icon, children }: { icon: LucideIcon; children: React.ReactNode }) {
-  return (
-    <p className="flex items-center gap-1.5 border-t border-border/60 pt-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground first:border-t-0 first:pt-0">
-      <Icon className="h-3.5 w-3.5" /> {children}
-    </p>
-  );
-}
-
-/** "60 min" / "1 h 30 min". */
-export function formatDuration(mins: number): string {
-  const h = Math.floor(mins / 60), m = mins % 60;
-  return h === 0 ? `${m} min` : m === 0 ? `${h} h` : `${h} h ${m} min`;
-}
-
 /** The header line under the title: day(s) and time. */
 export function entrySummaryWhen(f: { entry_date: string; end_date: string; is_all_day: boolean; start_time: string; duration_minutes: number }): string {
   const day = (d: string) => { const x = parseISO(d); return Number.isNaN(x.getTime()) ? "" : format(x, "EEE d MMM yyyy"); };
@@ -2076,8 +2034,8 @@ export function AdminInternalCalendars({ restrictToTreatment = false, readOnly =
                       }}
                     />
                   </div>
-                  <p className="col-span-2 -mt-1 text-xs text-muted-foreground">
-                    <span className="rounded-full bg-muted px-2 py-0.5 font-medium text-foreground/80">{formatDuration(form.duration_minutes)}</span>
+                  <p className="col-span-2 -mt-1">
+                    <DurationChip mins={form.duration_minutes} />
                   </p>
                 </div>
               )}
@@ -2336,7 +2294,7 @@ export function AdminInternalCalendars({ restrictToTreatment = false, readOnly =
                     />
                   </div>
                 </div>
-                <SubHeading icon={MapPin}>¿Dónde es el tratamiento?</SubHeading>
+                <SubHeading icon={MapPin}>On Call / Out Call</SubHeading>
                 <AccountingFields
                   values={form}
                   onChange={(k, v) => setForm((f) => ({ ...f, [k]: v }))}

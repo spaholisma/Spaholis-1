@@ -9,9 +9,9 @@ describe("Agenda → Contabilidad: IVA and On / Out call", () => {
   it("labels: On call 40% at the Spa, Out call 45% outside, nothing in normal hours", () => {
     expect(ON_CALL_PCT).toBe(40);
     expect(OUT_CALL_PCT).toBe(45);
-    expect(callPayLabel(true, "on")).toBe("On call · 40%");
-    expect(callPayLabel(true, "")).toBe("On call · 40%");
-    expect(callPayLabel(true, "out")).toBe("Out call · 45%");
+    expect(callPayLabel(true, "on")).toBe("On Call · 40%");
+    expect(callPayLabel(true, "")).toBe("On Call · 40%");
+    expect(callPayLabel(true, "out")).toBe("Out Call · 45%");
     expect(callPayLabel(false, "out")).toBeNull();
   });
 
