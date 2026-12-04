@@ -7,7 +7,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Card } from "@/components/ui/card";
-import { ChevronDown, ChevronLeft, ChevronRight, Plus, Pencil, Trash2, Copy, Link2 as LinkIcon } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Plus, Pencil, Trash2, Copy, Link2 as LinkIcon, CalendarDays, Clock, MapPin, ClipboardList, Mail, StickyNote, UserRound, Sparkles, type LucideIcon } from "lucide-react";
 import { format, startOfMonth, endOfMonth, eachDayOfInterval, getDay, addMonths, subMonths, addDays, startOfWeek, endOfWeek, isSameMonth, isSameDay, parseISO, differenceInCalendarDays } from "date-fns";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
@@ -23,6 +23,7 @@ import { parseCharge, type CalendarBooking } from "./calendar/calendarUtils";
 import { AccountingFields, callPayLabel, mergeOptions, useAccountingSuggestions, TherapistTreatments, entryAccountingRows, extrasToForm, extrasToSave, type ExtraTreatment } from "./calendar/AccountingFields";
 import { LinkifiedText, extractLinks, renameLinkInText, prettyUrl, normalizeLinkInput, sanitizeLinkLabel, type ParsedLink } from "./LinkifiedText";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Switch } from "@/components/ui/switch";
 import { CalendarSearch } from "./calendar/CalendarSearch";
 
 type CalendarType = "treatment" | "retreat" | "class";
@@ -334,24 +335,76 @@ export { parseCharge };
  * A box of the entry form that opens and closes, so the form stays short.
  * Closed, it still shows a one-line summary of what is inside.
  */
-function FoldSection({
-  title, summary, open, onToggle, children,
-}: { title: string; summary?: string; open: boolean; onToggle: () => void; children: React.ReactNode }) {
+/** The round icon at the head of each part of the entry form. */
+function SectionIcon({ icon: Icon }: { icon: LucideIcon }) {
   return (
-    <div className="rounded-md border border-border bg-muted/30">
+    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+      <Icon className="h-4 w-4" />
+    </span>
+  );
+}
+
+/** One part of the entry form: icon, title, and its fields in a card. */
+function FormSection({
+  icon, title, hint, aside, children,
+}: { icon: LucideIcon; title: string; hint?: string; aside?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <section className="space-y-3 rounded-xl border border-border/70 bg-card p-4 shadow-sm">
+      <div className="flex items-center gap-3">
+        <SectionIcon icon={icon} />
+        <div className="min-w-0 flex-1">
+          <h3 className="text-sm font-semibold leading-tight">{title}</h3>
+          {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+        </div>
+        {aside}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+/** A small heading inside a section (e.g. "Cliente y reserva"). */
+function SubHeading({ icon: Icon, children }: { icon: LucideIcon; children: React.ReactNode }) {
+  return (
+    <p className="flex items-center gap-1.5 border-t border-border/60 pt-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground first:border-t-0 first:pt-0">
+      <Icon className="h-3.5 w-3.5" /> {children}
+    </p>
+  );
+}
+
+/** "60 min" / "1 h 30 min". */
+export function formatDuration(mins: number): string {
+  const h = Math.floor(mins / 60), m = mins % 60;
+  return h === 0 ? `${m} min` : m === 0 ? `${h} h` : `${h} h ${m} min`;
+}
+
+/** The header line under the title: day(s) and time. */
+export function entrySummaryWhen(f: { entry_date: string; end_date: string; is_all_day: boolean; start_time: string; duration_minutes: number }): string {
+  const day = (d: string) => { const x = parseISO(d); return Number.isNaN(x.getTime()) ? "" : format(x, "EEE d MMM yyyy"); };
+  const days = f.end_date && f.end_date > f.entry_date ? `${day(f.entry_date)} – ${day(f.end_date)}` : day(f.entry_date);
+  if (f.is_all_day) return `${days} · All day`;
+  return `${days} · ${f.start_time}–${toHHMM(toMinutes(f.start_time) + f.duration_minutes)} (${formatDuration(f.duration_minutes)})`;
+}
+
+function FoldSection({
+  title, summary, open, onToggle, icon, children,
+}: { title: string; summary?: string; open: boolean; onToggle: () => void; icon?: LucideIcon; children: React.ReactNode }) {
+  return (
+    <div className={cn("rounded-xl border bg-card shadow-sm transition-colors", open ? "border-primary/30" : "border-border/70")}>
       <button
         type="button"
         onClick={onToggle}
         aria-expanded={open}
-        className="flex w-full items-center justify-between gap-2 p-3 text-left"
+        className="flex w-full items-center gap-3 p-4 text-left"
       >
-        <span className="min-w-0">
-          <span className="block text-sm font-medium">{title}</span>
+        {icon && <SectionIcon icon={icon} />}
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-semibold">{title}</span>
           {!open && <span className="block truncate text-xs text-muted-foreground">{summary || "Vacío — toca para abrir"}</span>}
         </span>
         <ChevronDown className={cn("h-4 w-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} />
       </button>
-      {open && <div className="space-y-3 px-3 pb-3">{children}</div>}
+      {open && <div className="space-y-3 px-4 pb-4">{children}</div>}
     </div>
   );
 }
@@ -1798,422 +1851,449 @@ export function AdminInternalCalendars({ restrictToTreatment = false, readOnly =
 
       {/* Add/Edit Modal */}
       <Dialog open={modalOpen} onOpenChange={(o) => { if (o) setModalOpen(true); else closeEntryModal(); }}>
-        <DialogContent>
-          <DialogHeader>
+        <DialogContent className="max-w-xl gap-0 p-0">
+          <DialogHeader className="sticky top-0 z-10 space-y-1 border-b border-border bg-background px-5 pb-3 pt-5 pr-12 text-left">
             <DialogTitle>{editingEntry ? "Edit Entry" : "New Entry"} — {TYPE_LABELS[calendarType]}</DialogTitle>
+            <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
+              <span className="h-2.5 w-2.5 rounded-full border border-border" style={{ backgroundColor: groups.find((g) => g.id === form.group_id)?.color ?? TYPE_COLORS[calendarType] }} />
+              <span>{groups.find((g) => g.id === form.group_id)?.name ?? `Default — ${TYPE_LABELS[calendarType]}`}</span>
+              <span aria-hidden>·</span>
+              <span>{entrySummaryWhen(form)}</span>
+            </p>
           </DialogHeader>
-          <div className="space-y-4">
-            <div className="space-y-1.5">
-              <Label>Title</Label>
-              <Input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="e.g. Deep Tissue Massage" />
-            </div>
-            <div className="space-y-1.5">
-              <Label>Calendar</Label>
-              <div className="flex items-center gap-2">
-                <span
-                  className="h-3.5 w-3.5 rounded-full shrink-0 border border-border"
-                  style={{ backgroundColor: groups.find((g) => g.id === form.group_id)?.color ?? TYPE_COLORS[calendarType] }}
-                />
-                <select
-                  value={form.group_id}
-                  onChange={(e) => setForm({ ...form, group_id: e.target.value })}
-                  className="flex-1 rounded-md border border-border bg-background px-3 py-2 text-sm"
-                >
-                  <option value="">Default — {TYPE_LABELS[calendarType]}</option>
-                  {groups.map((g) => (
-                    <option key={g.id} value={g.id}>{g.name}</option>
-                  ))}
-                </select>
-                {!creatingGroup && (
-                  <Button type="button" variant="outline" size="sm" className="h-9 shrink-0" onClick={startNewGroup}>
-                    <Plus className="h-3.5 w-3.5 mr-1" /> New
-                  </Button>
+          <div className="space-y-4 px-5 py-4">
+            <FormSection icon={CalendarDays} title="Appointment">
+              <div className="space-y-1.5">
+                <Label>Title</Label>
+                <Input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="e.g. Deep Tissue Massage" />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Calendar</Label>
+                <div className="flex items-center gap-2">
+                  <span
+                    className="h-3.5 w-3.5 rounded-full shrink-0 border border-border"
+                    style={{ backgroundColor: groups.find((g) => g.id === form.group_id)?.color ?? TYPE_COLORS[calendarType] }}
+                  />
+                  <select
+                    value={form.group_id}
+                    onChange={(e) => setForm({ ...form, group_id: e.target.value })}
+                    className="flex-1 rounded-md border border-border bg-background px-3 py-2 text-sm"
+                  >
+                    <option value="">Default — {TYPE_LABELS[calendarType]}</option>
+                    {groups.map((g) => (
+                      <option key={g.id} value={g.id}>{g.name}</option>
+                    ))}
+                  </select>
+                  {!creatingGroup && (
+                    <Button type="button" variant="outline" size="sm" className="h-9 shrink-0" onClick={startNewGroup}>
+                      <Plus className="h-3.5 w-3.5 mr-1" /> New
+                    </Button>
+                  )}
+                </div>
+
+                {isTherapistGroup(form.group_id) && (
+                  <div className="rounded-md border border-border bg-muted/40 p-2 space-y-2">
+                    <Label>Terapeutas on-site</Label>
+                    {form.therapist_shifts.map((sh, i) => (
+                      <div key={i} className="flex items-center gap-1.5">
+                        <Input
+                          value={sh.name}
+                          placeholder="Nombre"
+                          className="flex-1 min-w-0 h-8 text-sm"
+                          onChange={(e) => {
+                            const next = [...form.therapist_shifts];
+                            next[i] = { ...next[i], name: e.target.value };
+                            setForm({ ...form, therapist_shifts: next });
+                          }}
+                        />
+                        <Input
+                          type="time"
+                          value={sh.start}
+                          className="w-[6.5rem] h-8 text-sm"
+                          onChange={(e) => {
+                            const next = [...form.therapist_shifts];
+                            next[i] = { ...next[i], start: e.target.value };
+                            setForm({ ...form, therapist_shifts: next });
+                          }}
+                        />
+                        <span className="text-xs text-muted-foreground">–</span>
+                        <Input
+                          type="time"
+                          value={sh.end}
+                          className="w-[6.5rem] h-8 text-sm"
+                          onChange={(e) => {
+                            const next = [...form.therapist_shifts];
+                            next[i] = { ...next[i], end: e.target.value };
+                            setForm({ ...form, therapist_shifts: next });
+                          }}
+                        />
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="h-8 w-8 p-0 shrink-0 text-muted-foreground"
+                          onClick={() => setForm({ ...form, therapist_shifts: form.therapist_shifts.filter((_, j) => j !== i) })}
+                        >
+                          ✕
+                        </Button>
+                      </div>
+                    ))}
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-8"
+                      onClick={() =>
+                        setForm({
+                          ...form,
+                          therapist_shifts: [
+                            ...form.therapist_shifts,
+                            // Default the new shift to the block's own hours.
+                            { name: "", start: form.start_time, end: toHHMM(toMinutes(form.start_time) + form.duration_minutes) },
+                          ],
+                        })
+                      }
+                    >
+                      <Plus className="h-3.5 w-3.5 mr-1" /> Agregar terapeuta
+                    </Button>
+                    {form.therapist_shifts.length > 0 ? (
+                      <p className="text-xs text-muted-foreground">
+                        Cada turno suma 1 a la capacidad online durante sus horas: capacidad = MIN(cuartos libres, terapeutas en ese momento).
+                        Los nombres son internos, los clientes nunca los ven.
+                      </p>
+                    ) : (
+                      <>
+                        <div className="flex items-center gap-2 pt-1">
+                          <Label className="text-xs">O solo un número:</Label>
+                          <Input
+                            type="number"
+                            min={0}
+                            className="w-20 h-8"
+                            placeholder="—"
+                            value={form.therapist_count}
+                            onChange={(e) => setForm({ ...form, therapist_count: e.target.value })}
+                          />
+                        </div>
+                        <p className="text-xs text-muted-foreground">
+                          Capacidad = MIN(cuartos libres, terapeutas). 0 = sin terapeutas (solo "request at your location"). Vacío = no limita.
+                        </p>
+                      </>
+                    )}
+                  </div>
+                )}
+
+                {creatingGroup && (
+                  <div className="rounded-md border border-border p-2 space-y-2">
+                    <Input
+                      autoFocus
+                      value={groupDraft.name}
+                      onChange={(e) => setGroupDraft({ ...groupDraft, name: e.target.value })}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") { e.preventDefault(); saveNewGroup(); }
+                        if (e.key === "Escape") { e.preventDefault(); setCreatingGroup(false); }
+                      }}
+                      placeholder="Calendar name — e.g. Ashley, No show, On call"
+                      className="h-8 text-sm"
+                    />
+                    <div className="flex flex-wrap gap-1">
+                      {PALETTE.map((c) => (
+                        <button
+                          key={c}
+                          type="button"
+                          onClick={() => setGroupDraft({ ...groupDraft, color: c })}
+                          className={cn(
+                            "h-6 w-6 rounded-full border-2 transition-transform",
+                            groupDraft.color === c ? "border-foreground scale-110" : "border-transparent",
+                          )}
+                          style={{ backgroundColor: c }}
+                          title={c}
+                        />
+                      ))}
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <Button size="sm" className="h-7 text-xs" onClick={saveNewGroup} disabled={savingGroup}>
+                        {savingGroup ? "Creating..." : "Create calendar"}
+                      </Button>
+                      <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setCreatingGroup(false)} disabled={savingGroup}>
+                        Cancel
+                      </Button>
+                    </div>
+                  </div>
                 )}
               </div>
 
-              {isTherapistGroup(form.group_id) && (
-                <div className="rounded-md border border-border bg-muted/40 p-2 space-y-2">
-                  <Label>Terapeutas on-site</Label>
-                  {form.therapist_shifts.map((sh, i) => (
-                    <div key={i} className="flex items-center gap-1.5">
-                      <Input
-                        value={sh.name}
-                        placeholder="Nombre"
-                        className="flex-1 min-w-0 h-8 text-sm"
-                        onChange={(e) => {
-                          const next = [...form.therapist_shifts];
-                          next[i] = { ...next[i], name: e.target.value };
-                          setForm({ ...form, therapist_shifts: next });
-                        }}
-                      />
-                      <Input
-                        type="time"
-                        value={sh.start}
-                        className="w-[6.5rem] h-8 text-sm"
-                        onChange={(e) => {
-                          const next = [...form.therapist_shifts];
-                          next[i] = { ...next[i], start: e.target.value };
-                          setForm({ ...form, therapist_shifts: next });
-                        }}
-                      />
-                      <span className="text-xs text-muted-foreground">–</span>
-                      <Input
-                        type="time"
-                        value={sh.end}
-                        className="w-[6.5rem] h-8 text-sm"
-                        onChange={(e) => {
-                          const next = [...form.therapist_shifts];
-                          next[i] = { ...next[i], end: e.target.value };
-                          setForm({ ...form, therapist_shifts: next });
-                        }}
-                      />
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="h-8 w-8 p-0 shrink-0 text-muted-foreground"
-                        onClick={() => setForm({ ...form, therapist_shifts: form.therapist_shifts.filter((_, j) => j !== i) })}
-                      >
-                        ✕
-                      </Button>
-                    </div>
-                  ))}
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="h-8"
-                    onClick={() =>
-                      setForm({
-                        ...form,
-                        therapist_shifts: [
-                          ...form.therapist_shifts,
-                          // Default the new shift to the block's own hours.
-                          { name: "", start: form.start_time, end: toHHMM(toMinutes(form.start_time) + form.duration_minutes) },
-                        ],
-                      })
-                    }
-                  >
-                    <Plus className="h-3.5 w-3.5 mr-1" /> Agregar terapeuta
-                  </Button>
-                  {form.therapist_shifts.length > 0 ? (
+            </FormSection>
+
+            <FormSection icon={Clock} title="When" aside={<label className="flex items-center gap-2 cursor-pointer text-xs font-medium text-muted-foreground">
+                    All day
+                    <Switch checked={form.is_all_day} onCheckedChange={(v) => setForm({ ...form, is_all_day: v === true })} aria-label="All day" />
+                  </label>
+            }>
+              <div className="space-y-1.5">
+                <Label>Dates</Label>
+                <div className="flex items-center gap-2">
+                  <Input
+                    type="date"
+                    className="min-w-0"
+                    value={form.entry_date}
+                    onChange={(e) => {
+                      const start = e.target.value;
+                      // Drag the end along so the range can never go backwards.
+                      setForm({ ...form, entry_date: start, end_date: form.end_date < start ? start : form.end_date });
+                    }}
+                  />
+                  <span className="text-sm text-muted-foreground shrink-0">to</span>
+                  <Input
+                    type="date"
+                    className="min-w-0"
+                    min={form.entry_date}
+                    value={form.end_date}
+                    onChange={(e) => setForm({ ...form, end_date: e.target.value })}
+                  />
+                </div>
+                {form.end_date > form.entry_date && (
+                  <p className="text-xs text-muted-foreground">
+                    Spans {differenceInCalendarDays(parseISO(form.end_date), parseISO(form.entry_date)) + 1} days — it shows on every day in the range.
+                  </p>
+                )}
+              </div>
+              {!form.is_all_day && (
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <Label>Start</Label>
+                    <Input type="time" value={form.start_time} onChange={(e) => setForm({ ...form, start_time: e.target.value })} />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>End</Label>
+                    <Input
+                      type="time"
+                      value={toHHMM(toMinutes(form.start_time) + form.duration_minutes)}
+                      onChange={(e) => {
+                        // Duration stays the stored field; derive it from the picked
+                        // end (an end "before" the start means it crosses midnight).
+                        const raw = toMinutes(e.target.value) - toMinutes(form.start_time);
+                        setForm({ ...form, duration_minutes: raw > 0 ? raw : raw + 1440 });
+                      }}
+                    />
+                  </div>
+                  <p className="col-span-2 -mt-1 text-xs text-muted-foreground">
+                    <span className="rounded-full bg-muted px-2 py-0.5 font-medium text-foreground/80">{formatDuration(form.duration_minutes)}</span>
+                  </p>
+                </div>
+              )}
+              {/* Repeat rules when creating OR when turning a standalone entry into
+                  a recurring series. An entry already in a series is changed via
+                  the scope control instead. */}
+              {!editingEntry?.series_id && (
+                <div className="space-y-1.5">
+                  <Label>Repeats</Label>
+                  <div className="flex items-center gap-2">
+                    <select
+                      value={form.recurrence}
+                      onChange={(e) => {
+                        const recurrence = e.target.value as Recurrence;
+                        setForm({
+                          ...form,
+                          recurrence,
+                          // Default the series to ~3 months so it's never unbounded.
+                          recurrence_until:
+                            recurrence !== "none" && !form.recurrence_until
+                              ? format(addMonths(parseISO(form.entry_date), 3), "yyyy-MM-dd")
+                              : form.recurrence_until,
+                        });
+                      }}
+                      className="flex-1 rounded-md border border-border bg-background px-3 py-2 text-sm"
+                    >
+                      {(Object.keys(RECURRENCE_LABELS) as Recurrence[]).map((r) => (
+                        <option key={r} value={r}>
+                          {r === "weekly" || r === "biweekly"
+                            ? `${RECURRENCE_LABELS[r]} on ${format(parseISO(form.entry_date), "EEEE")}`
+                            : r === "monthly"
+                              ? `${RECURRENCE_LABELS[r]} on day ${format(parseISO(form.entry_date), "d")}`
+                              : RECURRENCE_LABELS[r]}
+                        </option>
+                      ))}
+                    </select>
+                    {form.recurrence !== "none" && (
+                      <>
+                        <span className="text-sm text-muted-foreground shrink-0">until</span>
+                        <Input
+                          type="date"
+                          min={form.entry_date}
+                          value={form.recurrence_until}
+                          onChange={(e) => setForm({ ...form, recurrence_until: e.target.value })}
+                        />
+                      </>
+                    )}
+                  </div>
+                  {form.recurrence !== "none" && (
                     <p className="text-xs text-muted-foreground">
-                      Cada turno suma 1 a la capacidad online durante sus horas: capacidad = MIN(cuartos libres, terapeutas en ese momento).
-                      Los nombres son internos, los clientes nunca los ven.
+                      Creates {expandRecurrence(form.entry_date, form.recurrence_until, form.recurrence).length} entries — each one can be edited or deleted on its own afterwards.
                     </p>
-                  ) : (
-                    <>
-                      <div className="flex items-center gap-2 pt-1">
-                        <Label className="text-xs">O solo un número:</Label>
+                  )}
+                </div>
+              )}
+
+              {editingEntry?.series_id && (
+                <div className="space-y-1.5 rounded-md border border-border bg-muted/30 p-2">
+                  <Label>This entry repeats — apply changes to</Label>
+                  <select
+                    value={editScope}
+                    onChange={(e) => setEditScope(e.target.value as "one" | "following" | "series")}
+                    className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
+                  >
+                    <option value="one">This entry only</option>
+                    <option value="following">This and following entries</option>
+                    <option value="series">All entries in the series</option>
+                  </select>
+                  {editScope !== "one" && (
+                    <p className="text-xs text-muted-foreground">
+                      Dates stay as they are — everything else (title, time, room, calendar, notes) is applied to {editScope === "following" ? "this and every later entry" : "the whole series"}.
+                    </p>
+                  )}
+                </div>
+              )}
+              {!form.is_all_day && (
+                <div className="space-y-1.5">
+                  <Label>Reminder</Label>
+                  <select
+                    value={
+                      reminderCustom || !["", "0", "15", "30", "60", "120", "1440"].includes(form.reminder_minutes)
+                        ? "custom"
+                        : form.reminder_minutes
+                    }
+                    onChange={(e) => {
+                      if (e.target.value === "custom") {
+                        setReminderCustom(true);
+                        if (form.reminder_minutes === "") setForm({ ...form, reminder_minutes: "180" });
+                      } else {
+                        setReminderCustom(false);
+                        setForm({ ...form, reminder_minutes: e.target.value });
+                      }
+                    }}
+                    className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
+                  >
+                    <option value="">No reminder</option>
+                    <option value="0">At start time</option>
+                    <option value="15">15 minutes before</option>
+                    <option value="30">30 minutes before</option>
+                    <option value="60">1 hour before</option>
+                    <option value="120">2 hours before</option>
+                    <option value="1440">1 day before</option>
+                    <option value="custom">Custom…</option>
+                  </select>
+                  {(reminderCustom || !["", "0", "15", "30", "60", "120", "1440"].includes(form.reminder_minutes)) && (() => {
+                    const mins = parseInt(form.reminder_minutes) || 0;
+                    // Show the friendliest unit that divides evenly.
+                    const unit = mins > 0 && mins % 1440 === 0 ? 1440 : mins > 0 && mins % 60 === 0 ? 60 : 1;
+                    return (
+                      <div className="flex gap-2 items-center">
                         <Input
                           type="number"
                           min={0}
-                          className="w-20 h-8"
-                          placeholder="—"
-                          value={form.therapist_count}
-                          onChange={(e) => setForm({ ...form, therapist_count: e.target.value })}
+                          className="w-24"
+                          value={mins / unit}
+                          onChange={(e) => {
+                            const n = Math.max(0, parseInt(e.target.value) || 0);
+                            setForm({ ...form, reminder_minutes: String(n * unit) });
+                          }}
                         />
+                        <select
+                          value={unit}
+                          onChange={(e) => {
+                            const newUnit = parseInt(e.target.value);
+                            setForm({ ...form, reminder_minutes: String((mins / unit) * newUnit) });
+                          }}
+                          className="rounded-md border border-border bg-background px-3 py-2 text-sm"
+                        >
+                          <option value={1}>minutes before</option>
+                          <option value={60}>hours before</option>
+                          <option value={1440}>days before</option>
+                        </select>
                       </div>
-                      <p className="text-xs text-muted-foreground">
-                        Capacidad = MIN(cuartos libres, terapeutas). 0 = sin terapeutas (solo "request at your location"). Vacío = no limita.
-                      </p>
-                    </>
-                  )}
+                    );
+                  })()}
+                  <p className="text-xs text-muted-foreground">Push a todos los dispositivos con la campanita activada.</p>
                 </div>
               )}
 
-              {creatingGroup && (
-                <div className="rounded-md border border-border p-2 space-y-2">
-                  <Input
-                    autoFocus
-                    value={groupDraft.name}
-                    onChange={(e) => setGroupDraft({ ...groupDraft, name: e.target.value })}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") { e.preventDefault(); saveNewGroup(); }
-                      if (e.key === "Escape") { e.preventDefault(); setCreatingGroup(false); }
-                    }}
-                    placeholder="Calendar name — e.g. Ashley, No show, On call"
-                    className="h-8 text-sm"
-                  />
-                  <div className="flex flex-wrap gap-1">
-                    {PALETTE.map((c) => (
-                      <button
-                        key={c}
-                        type="button"
-                        onClick={() => setGroupDraft({ ...groupDraft, color: c })}
-                        className={cn(
-                          "h-6 w-6 rounded-full border-2 transition-transform",
-                          groupDraft.color === c ? "border-foreground scale-110" : "border-transparent",
-                        )}
-                        style={{ backgroundColor: c }}
-                        title={c}
-                      />
-                    ))}
-                  </div>
-                  <div className="flex items-center gap-1">
-                    <Button size="sm" className="h-7 text-xs" onClick={saveNewGroup} disabled={savingGroup}>
-                      {savingGroup ? "Creating..." : "Create calendar"}
-                    </Button>
-                    <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setCreatingGroup(false)} disabled={savingGroup}>
-                      Cancel
-                    </Button>
-                  </div>
-                </div>
-              )}
-            </div>
+            </FormSection>
 
-            <label className="flex items-center gap-2 cursor-pointer w-fit">
-              <Checkbox
-                checked={form.is_all_day}
-                onCheckedChange={(v) => setForm({ ...form, is_all_day: v === true })}
-              />
-              <span className="text-sm">All day</span>
-            </label>
-
-            {/* Only on the Treatments calendar: hide website availability during
-                this window (lunch, off-site with no coverage). */}
-            {calendarType === "treatment" && (
-              <label className="flex items-start gap-2 cursor-pointer w-fit rounded-md border border-amber-300/60 bg-amber-50/60 px-3 py-2">
-                <Checkbox
-                  className="mt-0.5"
-                  checked={form.blocks_availability}
-                  onCheckedChange={(v) => setForm({ ...form, blocks_availability: v === true })}
-                />
-                <span className="text-sm">
-                  Block website availability
-                  <span className="block text-xs text-muted-foreground">
-                    No online slots during this time (e.g. lunch, or off-site with no therapist free). WhatsApp &amp; at-your-location requests stay open.
-                  </span>
-                </span>
-              </label>
-            )}
-
-            <div className="space-y-1.5">
-              <Label>Dates</Label>
-              <div className="flex items-center gap-2">
-                <Input
-                  type="date"
-                  className="min-w-0"
-                  value={form.entry_date}
+            <FormSection icon={MapPin} title="Where">
+              <div className="space-y-1.5">
+                <Label>Location</Label>
+                <select
+                  value={form.location}
                   onChange={(e) => {
-                    const start = e.target.value;
-                    // Drag the end along so the range can never go backwards.
-                    setForm({ ...form, entry_date: start, end_date: form.end_date < start ? start : form.end_date });
+                    const loc = e.target.value;
+                    // Treatments: a room = en el Spa, off-site = afuera (Contabilidad).
+                    const where = calendarType !== "treatment" || !loc ? form.call_type : loc === OFFSITE ? "out" : "on";
+                    setForm({
+                      ...form, location: loc, call_type: where,
+                      call_place: where === "out" && !form.call_place.trim() ? form.offsite_location : form.call_place,
+                    });
                   }}
-                />
-                <span className="text-sm text-muted-foreground shrink-0">to</span>
-                <Input
-                  type="date"
-                  className="min-w-0"
-                  min={form.entry_date}
-                  value={form.end_date}
-                  onChange={(e) => setForm({ ...form, end_date: e.target.value })}
-                />
-              </div>
-              {form.end_date > form.entry_date && (
+                  className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
+                >
+                  <option value="">Not specified</option>
+                  <option value={OFFSITE}>Off-site (client's location)</option>
+                  {rooms.map((r) => (
+                    <option key={r.id} value={r.id}>Holis Wellness Center — {r.name}</option>
+                  ))}
+                </select>
                 <p className="text-xs text-muted-foreground">
-                  Spans {differenceInCalendarDays(parseISO(form.end_date), parseISO(form.entry_date)) + 1} days — it shows on every day in the range.
+                  {form.location === OFFSITE
+                    ? "No room is held — the spa stays fully bookable online."
+                    : form.location
+                      ? "This room shows as unavailable on the website for this time."
+                      : "Pick a room to hold it, or Off-site to leave the spa free."}
                 </p>
-              )}
-            </div>
-            {!form.is_all_day && (
-              <div className="space-y-1.5">
-                <Label>Start Time</Label>
-                <Input type="time" value={form.start_time} onChange={(e) => setForm({ ...form, start_time: e.target.value })} />
               </div>
-            )}
-
-            {/* Repeat rules when creating OR when turning a standalone entry into
-                a recurring series. An entry already in a series is changed via
-                the scope control instead. */}
-            {!editingEntry?.series_id && (
-              <div className="space-y-1.5">
-                <Label>Repeats</Label>
-                <div className="flex items-center gap-2">
-                  <select
-                    value={form.recurrence}
+              {form.location === OFFSITE && (
+                <div className="space-y-1.5">
+                  <Label>Place <span className="font-normal text-muted-foreground">(optional)</span></Label>
+                  <Input
+                    value={form.offsite_location}
                     onChange={(e) => {
-                      const recurrence = e.target.value as Recurrence;
-                      setForm({
-                        ...form,
-                        recurrence,
-                        // Default the series to ~3 months so it's never unbounded.
-                        recurrence_until:
-                          recurrence !== "none" && !form.recurrence_until
-                            ? format(addMonths(parseISO(form.entry_date), 3), "yyyy-MM-dd")
-                            : form.recurrence_until,
-                      });
+                      const v = e.target.value;
+                      // Keep the Contabilidad place in step while it still matches.
+                      const follow = form.call_type === "out" && form.call_place === form.offsite_location;
+                      setForm({ ...form, offsite_location: v, call_place: follow ? v : form.call_place });
                     }}
-                    className="flex-1 rounded-md border border-border bg-background px-3 py-2 text-sm"
-                  >
-                    {(Object.keys(RECURRENCE_LABELS) as Recurrence[]).map((r) => (
-                      <option key={r} value={r}>
-                        {r === "weekly" || r === "biweekly"
-                          ? `${RECURRENCE_LABELS[r]} on ${format(parseISO(form.entry_date), "EEEE")}`
-                          : r === "monthly"
-                            ? `${RECURRENCE_LABELS[r]} on day ${format(parseISO(form.entry_date), "d")}`
-                            : RECURRENCE_LABELS[r]}
-                      </option>
-                    ))}
-                  </select>
-                  {form.recurrence !== "none" && (
-                    <>
-                      <span className="text-sm text-muted-foreground shrink-0">until</span>
-                      <Input
-                        type="date"
-                        min={form.entry_date}
-                        value={form.recurrence_until}
-                        onChange={(e) => setForm({ ...form, recurrence_until: e.target.value })}
-                      />
-                    </>
-                  )}
+                    placeholder="e.g. Hotel Costa Verde, Villa 4"
+                  />
                 </div>
-                {form.recurrence !== "none" && (
-                  <p className="text-xs text-muted-foreground">
-                    Creates {expandRecurrence(form.entry_date, form.recurrence_until, form.recurrence).length} entries — each one can be edited or deleted on its own afterwards.
-                  </p>
-                )}
-              </div>
-            )}
+              )}
+              {/* Only on the Treatments calendar: hide website availability during
+                  this window (lunch, off-site with no coverage). */}
+              {calendarType === "treatment" && (
+                <label className="flex items-start gap-2 cursor-pointer w-fit rounded-md border border-amber-300/60 bg-amber-50/60 px-3 py-2">
+                  <Checkbox
+                    className="mt-0.5"
+                    checked={form.blocks_availability}
+                    onCheckedChange={(v) => setForm({ ...form, blocks_availability: v === true })}
+                  />
+                  <span className="text-sm">
+                    Block website availability
+                    <span className="block text-xs text-muted-foreground">
+                      No online slots during this time (e.g. lunch, or off-site with no therapist free). WhatsApp &amp; at-your-location requests stay open.
+                    </span>
+                  </span>
+                </label>
+              )}
 
-            {editingEntry?.series_id && (
-              <div className="space-y-1.5 rounded-md border border-border bg-muted/30 p-2">
-                <Label>This entry repeats — apply changes to</Label>
-                <select
-                  value={editScope}
-                  onChange={(e) => setEditScope(e.target.value as "one" | "following" | "series")}
-                  className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
-                >
-                  <option value="one">This entry only</option>
-                  <option value="following">This and following entries</option>
-                  <option value="series">All entries in the series</option>
-                </select>
-                {editScope !== "one" && (
-                  <p className="text-xs text-muted-foreground">
-                    Dates stay as they are — everything else (title, time, room, calendar, notes) is applied to {editScope === "following" ? "this and every later entry" : "the whole series"}.
-                  </p>
-                )}
-              </div>
-            )}
-            {!form.is_all_day && (
-              <div className="space-y-1.5">
-                <Label>End Time</Label>
-                <Input
-                  type="time"
-                  value={toHHMM(toMinutes(form.start_time) + form.duration_minutes)}
-                  onChange={(e) => {
-                    // Duration stays the stored field; derive it from the picked
-                    // end (an end "before" the start means it crosses midnight).
-                    const raw = toMinutes(e.target.value) - toMinutes(form.start_time);
-                    setForm({ ...form, duration_minutes: raw > 0 ? raw : raw + 1440 });
-                  }}
-                />
-                <p className="text-xs text-muted-foreground">{form.duration_minutes} min</p>
-              </div>
-            )}
-            {!form.is_all_day && (
-              <div className="space-y-1.5">
-                <Label>Reminder</Label>
-                <select
-                  value={
-                    reminderCustom || !["", "0", "15", "30", "60", "120", "1440"].includes(form.reminder_minutes)
-                      ? "custom"
-                      : form.reminder_minutes
-                  }
-                  onChange={(e) => {
-                    if (e.target.value === "custom") {
-                      setReminderCustom(true);
-                      if (form.reminder_minutes === "") setForm({ ...form, reminder_minutes: "180" });
-                    } else {
-                      setReminderCustom(false);
-                      setForm({ ...form, reminder_minutes: e.target.value });
-                    }
-                  }}
-                  className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
-                >
-                  <option value="">No reminder</option>
-                  <option value="0">At start time</option>
-                  <option value="15">15 minutes before</option>
-                  <option value="30">30 minutes before</option>
-                  <option value="60">1 hour before</option>
-                  <option value="120">2 hours before</option>
-                  <option value="1440">1 day before</option>
-                  <option value="custom">Custom…</option>
-                </select>
-                {(reminderCustom || !["", "0", "15", "30", "60", "120", "1440"].includes(form.reminder_minutes)) && (() => {
-                  const mins = parseInt(form.reminder_minutes) || 0;
-                  // Show the friendliest unit that divides evenly.
-                  const unit = mins > 0 && mins % 1440 === 0 ? 1440 : mins > 0 && mins % 60 === 0 ? 60 : 1;
-                  return (
-                    <div className="flex gap-2 items-center">
-                      <Input
-                        type="number"
-                        min={0}
-                        className="w-24"
-                        value={mins / unit}
-                        onChange={(e) => {
-                          const n = Math.max(0, parseInt(e.target.value) || 0);
-                          setForm({ ...form, reminder_minutes: String(n * unit) });
-                        }}
-                      />
-                      <select
-                        value={unit}
-                        onChange={(e) => {
-                          const newUnit = parseInt(e.target.value);
-                          setForm({ ...form, reminder_minutes: String((mins / unit) * newUnit) });
-                        }}
-                        className="rounded-md border border-border bg-background px-3 py-2 text-sm"
-                      >
-                        <option value={1}>minutes before</option>
-                        <option value={60}>hours before</option>
-                        <option value={1440}>days before</option>
-                      </select>
-                    </div>
-                  );
-                })()}
-                <p className="text-xs text-muted-foreground">Push a todos los dispositivos con la campanita activada.</p>
-              </div>
-            )}
+            </FormSection>
 
-            <div className="space-y-1.5">
-              <Label>Location</Label>
-              <select
-                value={form.location}
-                onChange={(e) => setForm({ ...form, location: e.target.value })}
-                className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
-              >
-                <option value="">Not specified</option>
-                <option value={OFFSITE}>Off-site (client's location)</option>
-                {rooms.map((r) => (
-                  <option key={r.id} value={r.id}>Holis Wellness Center — {r.name}</option>
-                ))}
-              </select>
-              <p className="text-xs text-muted-foreground">
-                {form.location === OFFSITE
-                  ? "No room is held — the spa stays fully bookable online."
-                  : form.location
-                    ? "This room shows as unavailable on the website for this time."
-                    : "Pick a room to hold it, or Off-site to leave the spa free."}
-              </p>
-            </div>
-            {form.location === OFFSITE && (
-              <div className="space-y-1.5">
-                <Label>Place (optional)</Label>
-                <Input
-                  value={form.offsite_location}
-                  onChange={(e) => setForm({ ...form, offsite_location: e.target.value })}
-                  placeholder="e.g. Hotel Costa Verde, Villa 4"
-                />
-              </div>
-            )}
             {!form.is_all_day && (
               <FoldSection
                 title="Detalles de la reserva"
+                icon={ClipboardList}
                 summary={bookingDetailsLine({ client_name: form.client_name, treatment_label: form.treatment_label, therapist: form.therapist, therapist2: form.therapist2, charge_amount: parseCharge(form.charge_amount) ?? null, extra_treatments: form.therapist2.trim() ? form.extra_treatments : form.extra_treatments.filter((x) => x.t === 1), booked_by: form.booked_by, confirmed_by: form.confirmed_by, commission_to: form.commission_to })}
                 open={detailsOpen}
                 onToggle={() => setDetailsOpen((o) => !o)}
               >
                 <p className="text-xs text-muted-foreground">Cada dato en su campo, en vez de escribirlo en las notas. Todos son opcionales.</p>
+                <SubHeading icon={UserRound}>Cliente y reserva</SubHeading>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <div className="space-y-1">
                     <Label className="text-xs">Cliente</Label>
@@ -2256,6 +2336,18 @@ export function AdminInternalCalendars({ restrictToTreatment = false, readOnly =
                     />
                   </div>
                 </div>
+                <SubHeading icon={MapPin}>¿Dónde es el tratamiento?</SubHeading>
+                <AccountingFields
+                  values={form}
+                  onChange={(k, v) => setForm((f) => ({ ...f, [k]: v }))}
+                  suggestions={accSuggest}
+                  idPrefix="cal"
+                  hideTherapists
+                  part="where"
+                  offsitePlace={form.location === OFFSITE ? form.offsite_location : ""}
+                  missing={[]}
+                />
+                <SubHeading icon={Sparkles}>Terapeutas y tratamientos</SubHeading>
                 <TherapistTreatments
                   therapist={form.therapist}
                   therapist2={form.therapist2}
@@ -2283,12 +2375,13 @@ export function AdminInternalCalendars({ restrictToTreatment = false, readOnly =
                       suggestions={accSuggest}
                       idPrefix="cal"
                       hideTherapists
+                      part="note"
                       passNote={acc.rows > 1 ? ` (${acc.rows} filas, una por tratamiento)` : ""}
-                      offsitePlace={form.location === OFFSITE ? form.offsite_location : ""}
                       missing={acc.missing}
                     />
                   );
                 })()}
+                <SubHeading icon={LinkIcon}>Link</SubHeading>
                 <div className="grid grid-cols-1 sm:grid-cols-[1fr_2fr] gap-2">
                   <div className="space-y-1">
                     <Label className="text-xs">Nombre del link</Label>
@@ -2334,9 +2427,11 @@ export function AdminInternalCalendars({ restrictToTreatment = false, readOnly =
               </FoldSection>
             )}
 
+
             {!form.is_all_day && (
               <FoldSection
                 title="Client notifications"
+                icon={Mail}
                 summary={notificationsLine(form)}
                 open={notifyOpen}
                 onToggle={() => setNotifyOpen((o) => !o)}
@@ -2381,89 +2476,94 @@ export function AdminInternalCalendars({ restrictToTreatment = false, readOnly =
               </FoldSection>
             )}
 
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <Label>Notes (optional)</Label>
-                <Button type="button" variant="ghost" size="sm" className="h-7 text-xs" onClick={openInsertLink}>
-                  <LinkIcon className="h-3.5 w-3.5 mr-1" /> Insert link
-                </Button>
-              </div>
-              <Textarea
-                value={form.notes}
-                onChange={(e) => setForm({ ...form, notes: e.target.value })}
-                rows={3}
-                placeholder="Internal notes — use Insert link, or paste a link and it becomes clickable"
-              />
-              {/* The textarea can't be clicked through, so surface the note's
-                  links here — where they can be opened and renamed. */}
-              {extractLinks(form.notes).length > 0 && (
-                <div className="space-y-1.5 rounded-md border border-border bg-muted/30 p-2">
-                  <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                    Links in this note
-                  </p>
-                  {extractLinks(form.notes).map((link) =>
-                    renamingLink === link.href ? (
-                      <div key={link.href} className="space-y-1.5 rounded border border-border bg-background p-2">
-                        <Input
-                          autoFocus
-                          value={linkNameDraft}
-                          onChange={(e) => setLinkNameDraft(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter") { e.preventDefault(); applyLinkName(link); }
-                            if (e.key === "Escape") { e.preventDefault(); setRenamingLink(null); }
-                          }}
-                          placeholder="e.g. Ficha del cliente"
-                          className="h-7 text-xs"
-                        />
-                        <div className="flex items-center gap-1">
-                          <Button size="sm" className="h-6 text-[11px]" onClick={() => applyLinkName(link)}>Save</Button>
-                          <Button size="sm" variant="ghost" className="h-6 text-[11px]" onClick={() => setRenamingLink(null)}>Cancel</Button>
-                          <span className="ml-auto truncate text-[10px] text-muted-foreground" title={link.href}>
-                            {prettyUrl(link.href)}
-                          </span>
-                        </div>
-                      </div>
-                    ) : (
-                      <div
-                        key={link.href}
-                        className="flex items-center gap-2 rounded border border-border bg-background px-2 py-1.5"
-                      >
-                        <LinkIcon className="h-3.5 w-3.5 shrink-0 text-spa-sage" />
-                        <a
-                          href={link.href}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="min-w-0 flex-1"
-                          title={link.href}
-                        >
-                          <span className="block truncate text-xs font-medium text-spa-sage hover:underline">
-                            {link.named ? link.label : prettyUrl(link.href)}
-                          </span>
-                          {link.named && (
-                            <span className="block truncate text-[10px] text-muted-foreground">
+
+            <FormSection icon={StickyNote} title="Notes" hint="Internal — the client never sees them.">
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <Label className="text-xs text-muted-foreground">Optional</Label>
+                  <Button type="button" variant="ghost" size="sm" className="h-7 text-xs" onClick={openInsertLink}>
+                    <LinkIcon className="h-3.5 w-3.5 mr-1" /> Insert link
+                  </Button>
+                </div>
+                <Textarea
+                  value={form.notes}
+                  onChange={(e) => setForm({ ...form, notes: e.target.value })}
+                  rows={3}
+                  placeholder="Internal notes — use Insert link, or paste a link and it becomes clickable"
+                />
+                {/* The textarea can't be clicked through, so surface the note's
+                    links here — where they can be opened and renamed. */}
+                {extractLinks(form.notes).length > 0 && (
+                  <div className="space-y-1.5 rounded-md border border-border bg-muted/30 p-2">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      Links in this note
+                    </p>
+                    {extractLinks(form.notes).map((link) =>
+                      renamingLink === link.href ? (
+                        <div key={link.href} className="space-y-1.5 rounded border border-border bg-background p-2">
+                          <Input
+                            autoFocus
+                            value={linkNameDraft}
+                            onChange={(e) => setLinkNameDraft(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") { e.preventDefault(); applyLinkName(link); }
+                              if (e.key === "Escape") { e.preventDefault(); setRenamingLink(null); }
+                            }}
+                            placeholder="e.g. Ficha del cliente"
+                            className="h-7 text-xs"
+                          />
+                          <div className="flex items-center gap-1">
+                            <Button size="sm" className="h-6 text-[11px]" onClick={() => applyLinkName(link)}>Save</Button>
+                            <Button size="sm" variant="ghost" className="h-6 text-[11px]" onClick={() => setRenamingLink(null)}>Cancel</Button>
+                            <span className="ml-auto truncate text-[10px] text-muted-foreground" title={link.href}>
                               {prettyUrl(link.href)}
                             </span>
-                          )}
-                        </a>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          className="h-6 shrink-0 px-2 text-[11px]"
-                          onClick={() => { setRenamingLink(link.href); setLinkNameDraft(link.named ? link.label : ""); }}
+                          </div>
+                        </div>
+                      ) : (
+                        <div
+                          key={link.href}
+                          className="flex items-center gap-2 rounded border border-border bg-background px-2 py-1.5"
                         >
-                          {link.named ? "Rename" : "Name it"}
-                        </Button>
-                      </div>
-                    ),
-                  )}
-                </div>
-              )}
-            </div>
+                          <LinkIcon className="h-3.5 w-3.5 shrink-0 text-spa-sage" />
+                          <a
+                            href={link.href}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="min-w-0 flex-1"
+                            title={link.href}
+                          >
+                            <span className="block truncate text-xs font-medium text-spa-sage hover:underline">
+                              {link.named ? link.label : prettyUrl(link.href)}
+                            </span>
+                            {link.named && (
+                              <span className="block truncate text-[10px] text-muted-foreground">
+                                {prettyUrl(link.href)}
+                              </span>
+                            )}
+                          </a>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="h-6 shrink-0 px-2 text-[11px]"
+                            onClick={() => { setRenamingLink(link.href); setLinkNameDraft(link.named ? link.label : ""); }}
+                          >
+                            {link.named ? "Rename" : "Name it"}
+                          </Button>
+                        </div>
+                      ),
+                    )}
+                  </div>
+                )}
+              </div>
+            </FormSection>
+          </div>
+          <div className="sticky bottom-0 z-10 border-t border-border bg-background px-5 py-3">
             {/* Save/Update + Cancel come FIRST and sit full-width on a phone so
                 they're always reachable; Delete/Duplicate wrap below. On desktop
                 the row flips back to the usual left-aligned Delete/Duplicate with
                 Cancel/Save pushed to the right. */}
-            <div className="flex flex-col-reverse sm:flex-row sm:items-center gap-2 pt-2">
+            <div className="flex flex-col-reverse sm:flex-row sm:items-center gap-2">
               {editingEntry && (
                 <>
                   <Button

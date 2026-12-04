@@ -50,4 +50,12 @@ describe("Agenda → Contabilidad: IVA and On / Out call", () => {
     expect(bk).toContain("therapist_called: !!details.therapist.trim() && details.therapist_called,");
     expect(bk).toContain("call_place, therapist_called, therapist2_called\" as any)");
   });
+
+  it("2A: Comisiona uses the % of the list, else Recepción 10, N/A 0, others 20", () => {
+    expect(sql).toContain("where l.kind = 'hotel' and public.acc_norm(l.label) = public.acc_norm(_hotel) and l.default_pct is not null");
+    expect(sql).toContain("when 'recepcion' then 10::numeric");
+    expect(sql).toContain("when 'n/a' then 0::numeric when 'na' then 0::numeric");
+    expect(sql).toContain("else 20::numeric end)");
+    expect(sql).toContain("revoke all on function public.acc_hotel_pct(text) from public, anon, authenticated;");
+  });
 });

@@ -21,7 +21,12 @@
 --
 -- 3) The % is set when the row is made, and again only when the therapist,
 --    "llamado" or the place changes in the agenda — a % edited by hand in
---    Contabilidad stays otherwise. The commission (hotel_pct) is unchanged.
+--    Contabilidad stays otherwise.
+--
+-- 4) Comisiona (hotel_pct), set when the row is made or Comisiona changes:
+--    the % saved for it in Contabilidad → Listas when it has one (e.g. 10%
+--    Alma Vida, 25% Retreat); otherwise Recepción 10%, N/A 0%, and 20% for
+--    every other hotel / villa / concierge. (Before: the last % used.)
 --
 -- The rows already passed to Contabilidad are re-synced once at the end, so
 -- they get the cost without IVA and the % by these rules.
@@ -64,6 +69,27 @@ as $$
                    else public.acc_therapist_normal_pct(_therapist) end
 $$;
 revoke all on function public.acc_call_pct(text, text) from public, anon, authenticated;
+
+create or replace function public.acc_hotel_pct(_hotel text)
+returns numeric
+language sql
+stable
+security definer
+set search_path to 'public'
+as $$
+  select case
+    when nullif(btrim(coalesce(_hotel, '')), '') is null then 0::numeric
+    else coalesce(
+      (select l.default_pct from public.accounting_lists l
+        where l.kind = 'hotel' and public.acc_norm(l.label) = public.acc_norm(_hotel) and l.default_pct is not null
+        order by l.sort_order limit 1),
+      case public.acc_norm(_hotel)
+        when 'recepcion' then 10::numeric
+        when 'n/a' then 0::numeric when 'na' then 0::numeric
+        else 20::numeric end)
+  end
+$$;
+revoke all on function public.acc_hotel_pct(text) from public, anon, authenticated;
 
 create or replace function public.accounting_sync_source(_entry_id uuid, _booking_id uuid)
 returns void

@@ -128,7 +128,7 @@ export function CalledToggle({ id, name, called, callType, onChange }: {
  * line saying whether this goes to Contabilidad by itself.
  */
 export function AccountingFields({
-  values, onChange, suggestions, idPrefix, missing, offsitePlace, dense, hideTherapists, passNote,
+  values, onChange, suggestions, idPrefix, missing, offsitePlace, dense, hideTherapists, passNote, part,
 }: {
   values: AccountingFieldValues;
   onChange: (key: keyof AccountingFieldValues, value: string | boolean) => void;
@@ -142,9 +142,23 @@ export function AccountingFields({
   hideTherapists?: boolean;
   /** Said after "Pasa sola a Contabilidad" (e.g. how many rows). */
   passNote?: string;
+  /** Only the "where" fields, or only the Contabilidad line (default: all). */
+  part?: "where" | "note";
 }) {
   const h = dense ? "h-9 text-sm" : "h-9";
   const sp = dense ? "space-y-1.5" : "space-y-1";
+  const note = missing.length === 0 ? (
+    <p className="flex items-start gap-1.5 text-[11px] text-emerald-700 dark:text-emerald-400">
+      <CheckCircle2 className="h-3.5 w-3.5 mt-px shrink-0" />
+      <span>Pasa sola a <strong>Contabilidad</strong>{passNote ?? (values.therapist2.trim() ? " (2 filas, el monto dividido entre 2)" : "")}. El Costo pasa sin IVA (÷ 1.13). Si cambias algo aquí, se actualiza allá.</span>
+    </p>
+  ) : (
+    <p className="flex items-start gap-1.5 text-[11px] text-muted-foreground">
+      <Info className="h-3.5 w-3.5 mt-px shrink-0" />
+      <span>Para pasar sola a Contabilidad falta: {missing.join(", ")}.</span>
+    </p>
+  );
+  if (part === "note") return note;
   return (
     <>
       <div className="grid grid-cols-2 gap-2 items-end">
@@ -191,17 +205,7 @@ export function AccountingFields({
       </div>
       <datalist id={`${idPrefix}-therapists`}>{suggestions.therapist.map((v) => <option key={v} value={v} />)}</datalist>
       <datalist id={`${idPrefix}-locations`}>{suggestions.location.map((v) => <option key={v} value={v} />)}</datalist>
-      {missing.length === 0 ? (
-        <p className="flex items-start gap-1.5 text-[11px] text-emerald-700 dark:text-emerald-400">
-          <CheckCircle2 className="h-3.5 w-3.5 mt-px shrink-0" />
-          <span>Pasa sola a <strong>Contabilidad</strong>{passNote ?? (values.therapist2.trim() ? " (2 filas, el monto dividido entre 2)" : "")}. El Costo pasa sin IVA (÷ 1.13). Si cambias algo aquí, se actualiza allá.</span>
-        </p>
-      ) : (
-        <p className="flex items-start gap-1.5 text-[11px] text-muted-foreground">
-          <Info className="h-3.5 w-3.5 mt-px shrink-0" />
-          <span>Para pasar sola a Contabilidad falta: {missing.join(", ")}.</span>
-        </p>
-      )}
+      {part !== "where" && note}
     </>
   );
 }
