@@ -20,7 +20,7 @@ import { CalendarGroupsBar, type CalendarGroup } from "./CalendarGroupsBar";
 import { readableOn, PALETTE } from "./AttendeeLabelPicker";
 import { BookingEditModal } from "./calendar/BookingEditModal";
 import { parseCharge, type CalendarBooking } from "./calendar/calendarUtils";
-import { AccountingFields, mergeOptions, useAccountingSuggestions, TherapistTreatments, entryAccountingRows, extrasToForm, extrasToSave, type ExtraTreatment } from "./calendar/AccountingFields";
+import { AccountingFields, callPayLabel, mergeOptions, useAccountingSuggestions, TherapistTreatments, entryAccountingRows, extrasToForm, extrasToSave, type ExtraTreatment } from "./calendar/AccountingFields";
 import { LinkifiedText, extractLinks, renameLinkInText, prettyUrl, normalizeLinkInput, sanitizeLinkLabel, type ParsedLink } from "./LinkifiedText";
 import { Checkbox } from "@/components/ui/checkbox";
 import { CalendarSearch } from "./calendar/CalendarSearch";
@@ -75,6 +75,9 @@ export interface CalendarEntry {
   therapist2?: string | null;
   call_type?: string | null;
   call_place?: string | null;
+  /** Called outside hours (On call / Out call), each therapist. */
+  therapist_called?: boolean | null;
+  therapist2_called?: boolean | null;
   /** The Terapeuta's 2nd–4th treatments and the 2º terapeuta's own: [{slot, t, treatment, amount}]. */
   extra_treatments?: unknown;
   /** Shared by every occurrence of a repeating entry. Null when standalone. */
@@ -318,6 +321,8 @@ const emptyForm = {
   therapist2: "",
   call_type: "",
   call_place: "",
+  therapist_called: false,
+  therapist2_called: false,
   extra_treatments: [] as ExtraTreatment[],
   recurrence: "none" as Recurrence,
   recurrence_until: "",
@@ -855,6 +860,8 @@ export function AdminInternalCalendars({ restrictToTreatment = false, readOnly =
       therapist2: entry.therapist2 ?? "",
       call_type: entry.call_type ?? "",
       call_place: entry.call_place ?? "",
+      therapist_called: !!entry.therapist_called,
+      therapist2_called: !!entry.therapist2_called,
       extra_treatments: extrasToForm(entry.extra_treatments),
       recurrence: (entry.recurrence as Recurrence) ?? "none",
       recurrence_until: entry.recurrence_until ?? "",
@@ -942,6 +949,8 @@ export function AdminInternalCalendars({ restrictToTreatment = false, readOnly =
       therapist2: form.therapist.trim() ? (form.therapist2.trim() || null) : null,
       call_type: form.call_type === "on" || form.call_type === "out" ? form.call_type : null,
       call_place: form.call_type === "out" ? (form.call_place.trim() || null) : null,
+      therapist_called: !!form.therapist.trim() && form.therapist_called,
+      therapist2_called: !!(form.therapist.trim() && form.therapist2.trim()) && form.therapist2_called,
       extra_treatments: extras.items,
       // Only meaningful on "Horario terapeutas" blocks — capacity cap for the
       // website. Shifts (per-therapist hours) replace the flat count.
@@ -1735,8 +1744,13 @@ export function AdminInternalCalendars({ restrictToTreatment = false, readOnly =
                   <p><span className="text-muted-foreground">Terapeuta:</span> <span className="font-medium">{[viewerDetail.therapist, viewerDetail.therapist2].filter(Boolean).join(" y ")}</span></p>
                 )}
                 {!viewerDetail.booking && viewerDetail.call_type && (
-                  <p><span className="text-muted-foreground">{viewerDetail.call_type === "out" ? "Out call" : "On call"}:</span> <span className="font-medium">{viewerDetail.call_type === "out" ? (viewerDetail.call_place || "—") : "HWC"}</span></p>
+                  <p><span className="text-muted-foreground">Dónde:</span> <span className="font-medium">{viewerDetail.call_type === "out" ? (viewerDetail.call_place || "Afuera") : "En el Spa (HWC)"}</span></p>
                 )}
+                {!viewerDetail.booking && ([[viewerDetail.therapist, viewerDetail.therapist_called], [viewerDetail.therapist2, viewerDetail.therapist2_called]] as const)
+                  .filter(([n, c]) => n && c)
+                  .map(([n]) => (
+                    <p key={n as string}><span className="text-muted-foreground">{callPayLabel(true, viewerDetail.call_type ?? "")}:</span> <span className="font-medium">{n}</span></p>
+                  ))}
                 {!viewerDetail.booking && viewerDetail.charge_amount != null && (
                   <p><span className="text-muted-foreground">Cobrar:</span> <span className="font-medium">${Number(viewerDetail.charge_amount).toLocaleString("en-US", { maximumFractionDigits: 2 })}</span></p>
                 )}
@@ -2248,6 +2262,9 @@ export function AdminInternalCalendars({ restrictToTreatment = false, readOnly =
                   treatment={form.treatment_label}
                   charge={form.charge_amount}
                   extras={form.extra_treatments}
+                  therapistCalled={form.therapist_called}
+                  therapist2Called={form.therapist2_called}
+                  callType={form.call_type}
                   onChange={(patch) => setForm((f) => ({ ...f, ...patch }))}
                   treatmentList="cal-treatments"
                   therapistList="cal-therapists"

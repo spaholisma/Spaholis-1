@@ -82,7 +82,7 @@ describe("Agenda → Contabilidad: the screens", () => {
 
   it("Edit Booking reads and saves the same fields", () => {
     const m = read("src/components/admin/calendar/BookingEditModal.tsx");
-    expect(m).toContain("charge_amount, treatment_label, therapist, therapist2, call_type, call_place\" as any)");
+    expect(m).toContain("charge_amount, treatment_label, therapist, therapist2, call_type, call_place, therapist_called, therapist2_called\" as any)");
     expect(m).toContain("therapist: details.therapist.trim() || null,");
     expect(m).toContain("<AccountingFields");
   });

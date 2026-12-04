@@ -216,6 +216,7 @@ export function BookingEditModal({ booking, open, onOpenChange, onSaved, service
   const emptyDetails = {
     charge_amount: "", booked_by: "", confirmed_by: "", commission_to: "", link_url: "", link_label: "",
     treatment_label: "", therapist: "", therapist2: "", call_type: "", call_place: "",
+    therapist_called: false, therapist2_called: false,
   };
   const [details, setDetails] = useState(emptyDetails);
   const [detailsLoaded, setDetailsLoaded] = useState(false);
@@ -266,6 +267,7 @@ export function BookingEditModal({ booking, open, onOpenChange, onSaved, service
         link_url: row?.link_url ?? "", link_label: row?.link_label ?? "",
         treatment_label: row?.treatment_label ?? "", therapist: row?.therapist ?? "", therapist2: row?.therapist2 ?? "",
         call_type: row?.call_type ?? "", call_place: row?.call_place ?? "",
+        therapist_called: !!row?.therapist_called, therapist2_called: !!row?.therapist2_called,
       });
       setDetailsLoaded(!!row);
     };
@@ -276,7 +278,7 @@ export function BookingEditModal({ booking, open, onOpenChange, onSaved, service
     // for these few columns here keeps every one of them working unchanged.
     supabase
       .from("bookings")
-      .select("created_at, start_time, notification_sent_at, cancelled_at, cancellation_fee_percent, cancellation_requested_at, booked_by, confirmed_by, commission_to, link_url, link_label, charge_amount, treatment_label, therapist, therapist2, call_type, call_place" as any)
+      .select("created_at, start_time, notification_sent_at, cancelled_at, cancellation_fee_percent, cancellation_requested_at, booked_by, confirmed_by, commission_to, link_url, link_label, charge_amount, treatment_label, therapist, therapist2, call_type, call_place, therapist_called, therapist2_called" as any)
       .eq("id", booking.id)
       .maybeSingle()
       .then(({ data }) => {
@@ -465,6 +467,8 @@ export function BookingEditModal({ booking, open, onOpenChange, onSaved, service
               therapist2: details.therapist.trim() ? (details.therapist2.trim() || null) : null,
               call_type: details.call_type === "on" || details.call_type === "out" ? details.call_type : null,
               call_place: details.call_type === "out" ? (details.call_place.trim() || null) : null,
+              therapist_called: !!details.therapist.trim() && details.therapist_called,
+              therapist2_called: !!(details.therapist.trim() && details.therapist2.trim()) && details.therapist2_called,
             } as any)
           : {}),
         // Saved with the status change, so the cancellation email the database
@@ -560,7 +564,7 @@ export function BookingEditModal({ booking, open, onOpenChange, onSaved, service
               <div className="rounded-md border border-border bg-muted/30 p-3 space-y-3">
                 <div>
                   <p className="text-sm font-medium">Detalles de la reserva</p>
-                  <p className="text-xs text-muted-foreground">Cada dato en su campo, en vez de escribirlo en las notas. Cliente, servicio y precio están más abajo; Cobrar es lo que falta cobrarle, si no es el precio completo. A Contabilidad pasa el Price.</p>
+                  <p className="text-xs text-muted-foreground">Cada dato en su campo, en vez de escribirlo en las notas. Cliente, servicio y precio están más abajo; Cobrar es lo que falta cobrarle, si no es el precio completo. A Contabilidad pasa el Price sin IVA (÷ 1.13).</p>
                 </div>
                 <div className="grid grid-cols-2 gap-3 items-end">
                   <div className="space-y-1.5">

@@ -46,6 +46,8 @@ export type Database = {
           therapist: string | null
           therapist2: string | null
           call_type: string | null
+          therapist_called: boolean
+          therapist2_called: boolean
           call_place: string | null
           extra_treatments: Json
           treatment_label: string | null
@@ -91,6 +93,8 @@ export type Database = {
           therapist?: string | null
           therapist2?: string | null
           call_type?: string | null
+          therapist_called?: boolean
+          therapist2_called?: boolean
           call_place?: string | null
           extra_treatments?: Json
           treatment_label?: string | null
@@ -136,6 +140,8 @@ export type Database = {
           therapist?: string | null
           therapist2?: string | null
           call_type?: string | null
+          therapist_called?: boolean
+          therapist2_called?: boolean
           call_place?: string | null
           extra_treatments?: Json
           treatment_label?: string | null
@@ -484,6 +490,8 @@ export type Database = {
           therapist: string | null
           therapist2: string | null
           call_type: string | null
+          therapist_called: boolean
+          therapist2_called: boolean
           call_place: string | null
           card_authorization: Json | null
           coupon_code: string | null
@@ -525,6 +533,8 @@ export type Database = {
           therapist?: string | null
           therapist2?: string | null
           call_type?: string | null
+          therapist_called?: boolean
+          therapist2_called?: boolean
           call_place?: string | null
           card_authorization?: Json | null
           coupon_code?: string | null
@@ -566,6 +576,8 @@ export type Database = {
           therapist?: string | null
           therapist2?: string | null
           call_type?: string | null
+          therapist_called?: boolean
+          therapist2_called?: boolean
           call_place?: string | null
           card_authorization?: Json | null
           coupon_code?: string | null

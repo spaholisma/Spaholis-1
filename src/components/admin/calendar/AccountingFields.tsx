@@ -9,7 +9,7 @@ import { CheckCircle2, Info, Plus, X } from "lucide-react";
 // into a row of Contabilidad once it has Cliente, Tratamiento, Cobrar (Price
 // on bookings) and Terapeuta — see accounting_sync_source. These are the
 // pieces both forms share: the dropdowns (from Contabilidad's lists) and the
-// Terapeuta / On-Out Call fields.
+// Terapeuta / where / "llamado fuera de horario" fields.
 
 export interface AccountingSuggestions {
   treatment: string[];
@@ -82,8 +82,45 @@ export type CallType = "" | "on" | "out";
 export interface AccountingFieldValues {
   therapist: string;
   therapist2: string;
+  /** Where the treatment is: 'on' = en el Spa (HWC), 'out' = afuera (call_place). */
   call_type: CallType | string;
   call_place: string;
+  /** Called outside hours (On call 40% at the Spa / Out call 45% outside). */
+  therapist_called: boolean;
+  therapist2_called: boolean;
+}
+
+// The therapist's % in Contabilidad (see acc_call_pct in the database).
+export const ON_CALL_PCT = 40;
+export const OUT_CALL_PCT = 45;
+
+/** "On call · 40%" / "Out call · 45%" when called outside hours, else null (normal hours). */
+export function callPayLabel(called: boolean, callType: string): string | null {
+  if (!called) return null;
+  return callType === "out" ? `Out call · ${OUT_CALL_PCT}%` : `On call · ${ON_CALL_PCT}%`;
+}
+
+/**
+ * "Llamado fuera de horario" for one therapist, and what it means:
+ * On call (at the Spa) 40% · Out call (outside) 45% · or her normal %.
+ */
+export function CalledToggle({ id, name, called, callType, onChange }: {
+  id: string; name: string; called: boolean; callType: string; onChange: (v: boolean) => void;
+}) {
+  const pay = callPayLabel(called, callType);
+  return (
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+      <label htmlFor={id} className="flex items-center gap-1.5 text-xs cursor-pointer select-none">
+        <input id={id} type="checkbox" checked={called} onChange={(e) => onChange(e.target.checked)} className="h-3.5 w-3.5 accent-primary" />
+        {name.trim() ? <>Se llamó a {name.trim()} fuera de horario</> : <>Se llamó fuera de horario</>}
+      </label>
+      {pay ? (
+        <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">{pay}</span>
+      ) : (
+        <span className="text-[11px] text-muted-foreground">Horario normal (su % de siempre)</span>
+      )}
+    </div>
+  );
 }
 
 /**
@@ -94,7 +131,7 @@ export function AccountingFields({
   values, onChange, suggestions, idPrefix, missing, offsitePlace, dense, hideTherapists, passNote,
 }: {
   values: AccountingFieldValues;
-  onChange: (key: keyof AccountingFieldValues, value: string) => void;
+  onChange: (key: keyof AccountingFieldValues, value: string | boolean) => void;
   suggestions: AccountingSuggestions;
   idPrefix: string;
   missing: string[];
@@ -121,8 +158,16 @@ export function AccountingFields({
           <Input value={values.therapist2} onChange={(e) => onChange("therapist2", e.target.value)} placeholder="solo si son 2" list={`${idPrefix}-therapists`} className={h} />
         </div>
         </>)}
+        {!hideTherapists && values.therapist.trim() && (
+          <div className="col-span-2 space-y-1.5">
+            <CalledToggle id={`${idPrefix}-called1`} name={values.therapist} called={values.therapist_called} callType={values.call_type} onChange={(v) => onChange("therapist_called", v)} />
+            {values.therapist2.trim() && (
+              <CalledToggle id={`${idPrefix}-called2`} name={values.therapist2} called={values.therapist2_called} callType={values.call_type} onChange={(v) => onChange("therapist2_called", v)} />
+            )}
+          </div>
+        )}
         <div className={sp}>
-          <Label className="text-xs">On / Out Call</Label>
+          <Label className="text-xs">¿Dónde es el tratamiento?</Label>
           <select
             value={values.call_type}
             onChange={(e) => {
@@ -133,8 +178,8 @@ export function AccountingFields({
             className="h-9 w-full rounded-md border border-border bg-background px-3 text-sm"
           >
             <option value="">—</option>
-            <option value="on">On call (en HWC)</option>
-            <option value="out">Out call (villa / hotel)</option>
+            <option value="on">En el Spa (HWC)</option>
+            <option value="out">Afuera (villa / hotel)</option>
           </select>
         </div>
         {values.call_type === "out" ? (
@@ -149,7 +194,7 @@ export function AccountingFields({
       {missing.length === 0 ? (
         <p className="flex items-start gap-1.5 text-[11px] text-emerald-700 dark:text-emerald-400">
           <CheckCircle2 className="h-3.5 w-3.5 mt-px shrink-0" />
-          <span>Pasa sola a <strong>Contabilidad</strong>{passNote ?? (values.therapist2.trim() ? " (2 filas, el monto dividido entre 2)" : "")}. Si cambias algo aquí, se actualiza allá.</span>
+          <span>Pasa sola a <strong>Contabilidad</strong>{passNote ?? (values.therapist2.trim() ? " (2 filas, el monto dividido entre 2)" : "")}. El Costo pasa sin IVA (÷ 1.13). Si cambias algo aquí, se actualiza allá.</span>
         </p>
       ) : (
         <p className="flex items-start gap-1.5 text-[11px] text-muted-foreground">
@@ -260,10 +305,16 @@ export function entryAccountingRows(d: {
  */
 export function TherapistTreatments({
   therapist, therapist2, treatment, charge, extras, onChange, treatmentList, therapistList, idPrefix,
+  therapistCalled, therapist2Called, callType,
 }: {
   therapist: string; therapist2: string; treatment: string; charge: string;
   extras: ExtraTreatment[];
-  onChange: (patch: Partial<{ therapist: string; therapist2: string; treatment_label: string; charge_amount: string; extra_treatments: ExtraTreatment[] }>) => void;
+  /** Called outside hours, each therapist; callType = where the treatment is. */
+  therapistCalled: boolean; therapist2Called: boolean; callType: string;
+  onChange: (patch: Partial<{
+    therapist: string; therapist2: string; treatment_label: string; charge_amount: string;
+    extra_treatments: ExtraTreatment[]; therapist_called: boolean; therapist2_called: boolean;
+  }>) => void;
   /** datalist ids */
   treatmentList: string; therapistList: string; idPrefix: string;
 }) {
@@ -307,6 +358,9 @@ export function TherapistTreatments({
           <Label className="text-xs" htmlFor={`${idPrefix}-t1`}>Terapeuta</Label>
           <Input id={`${idPrefix}-t1`} value={therapist} onChange={(e) => onChange({ therapist: e.target.value })} placeholder="ej. Jenny" list={therapistList} className="h-9" />
         </div>
+        {therapist.trim() && (
+          <CalledToggle id={`${idPrefix}-called1`} name={therapist} called={therapistCalled} callType={callType} onChange={(v) => onChange({ therapist_called: v })} />
+        )}
         {line("first", 1, treatment, charge, (v) => onChange({ treatment_label: v }), (v) => onChange({ charge_amount: v }))}
         {mine.map((x, i) =>
           line(`s${x.slot}`, i + 2, x.treatment, x.amount, (v) => setExtra(x.slot, { treatment: v }), (v) => setExtra(x.slot, { amount: v }), () => removeExtra(x.slot)),
@@ -323,6 +377,9 @@ export function TherapistTreatments({
           <Label className="text-xs" htmlFor={`${idPrefix}-t2`}>2º terapeuta <span className="text-muted-foreground">(parejas)</span></Label>
           <Input id={`${idPrefix}-t2`} value={therapist2} onChange={(e) => onChange({ therapist2: e.target.value })} placeholder="solo si son 2" list={therapistList} className="h-9" />
         </div>
+        {t2 && (
+          <CalledToggle id={`${idPrefix}-called2`} name={therapist2} called={therapist2Called} callType={callType} onChange={(v) => onChange({ therapist2_called: v })} />
+        )}
         {t2 && his.map((x, i) =>
           line(`s${x.slot}`, i + 1, x.treatment, x.amount, (v) => setExtra(x.slot, { treatment: v }), (v) => setExtra(x.slot, { amount: v }), () => removeExtra(x.slot)),
         )}

@@ -5,16 +5,21 @@ import { TherapistTreatments, type ExtraTreatment } from "./AccountingFields";
 
 // The block of the agenda form: Terapeuta and her treatments (up to 4), then
 // the 2º terapeuta and his own.
-function Harness({ t2 = "" }: { t2?: string }) {
-  const [f, setF] = useState({ therapist: "Susana", therapist2: t2, treatment_label: "Holisynergie 90 min", charge_amount: "97", extra_treatments: [] as ExtraTreatment[] });
+function Harness({ t2 = "", where = "" }: { t2?: string; where?: string }) {
+  const [f, setF] = useState({
+    therapist: "Susana", therapist2: t2, treatment_label: "Holisynergie 90 min", charge_amount: "97",
+    extra_treatments: [] as ExtraTreatment[], therapist_called: false, therapist2_called: false,
+  });
   return (
     <>
       <TherapistTreatments
         therapist={f.therapist} therapist2={f.therapist2} treatment={f.treatment_label} charge={f.charge_amount}
         extras={f.extra_treatments} onChange={(p) => setF((x) => ({ ...x, ...p }))}
+        therapistCalled={f.therapist_called} therapist2Called={f.therapist2_called} callType={where}
         treatmentList="t" therapistList="th" idPrefix="x"
       />
       <output data-testid="state">{JSON.stringify(f.extra_treatments)}</output>
+      <output data-testid="called">{JSON.stringify([f.therapist_called, f.therapist2_called])}</output>
     </>
   );
 }
@@ -53,5 +58,22 @@ describe("Several treatments per therapist", () => {
   it("no 2º terapeuta, no treatments for him", () => {
     render(<Harness />);
     expect(screen.queryByRole("button", { name: /Agregar tratamiento de/ })).toBeNull();
+  });
+
+  it("each therapist can be marked called outside hours: On call 40% at the Spa", () => {
+    render(<Harness t2="Jenny" where="on" />);
+    expect(screen.getAllByText("Horario normal (su % de siempre)")).toHaveLength(2);
+    fireEvent.click(screen.getByLabelText("Se llamó a Jenny fuera de horario"));
+    expect(JSON.parse(screen.getByTestId("called").textContent || "")).toEqual([false, true]);
+    expect(screen.getByText("On call · 40%")).toBeTruthy();
+    expect(screen.getAllByText("Horario normal (su % de siempre)")).toHaveLength(1);
+  });
+
+  it("…and Out call 45% when the treatment is outside", () => {
+    render(<Harness where="out" />);
+    fireEvent.click(screen.getByLabelText("Se llamó a Susana fuera de horario"));
+    expect(screen.getByText("Out call · 45%")).toBeTruthy();
+    // No 2º terapeuta: no second switch.
+    expect(screen.queryByLabelText(/Se llamó a Jenny/)).toBeNull();
   });
 });
