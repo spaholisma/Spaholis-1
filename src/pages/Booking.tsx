@@ -234,6 +234,25 @@ const BookingPage = () => {
   const extrasMinutes = selectedExtras.reduce((m, id) => m + Number(addonServices?.find((a) => a.id === id)?.duration_minutes ?? 0), 0);
   const extrasPrice = selectedExtras.reduce((p, id) => p + Number(addonServices?.find((a) => a.id === id)?.price ?? 0), 0);
   const effectiveDuration = (currentService?.duration_minutes ?? 0) + extrasMinutes;
+  // The first person's treatment, as the added treatments must see it: its room
+  // is taken at that time and "for me" can't overlap it. No room = at location.
+  const primaryInterval = selectedSlot && !locationVisit
+    ? {
+        room_id: selectedSlot.room.id,
+        secondary_room_id: selectedSlot.secondaryRoomId ?? null,
+        start: selectedSlot.time,
+        end: new Date(selectedSlot.time.getTime() + (effectiveDuration || 60) * 60000),
+      }
+    : null;
+  // Added treatments were chosen around the first one: if its day, time, room,
+  // length or service changes, they may no longer fit — clear them.
+  const primaryKey = [selectedService, selectedDate?.toDateString(), selectedSlot?.time.getTime(), selectedSlot?.room.id, effectiveDuration, locationVisit].join("|");
+  const primaryKeyRef = useRef(primaryKey);
+  useEffect(() => {
+    if (primaryKeyRef.current === primaryKey) return;
+    primaryKeyRef.current = primaryKey;
+    setAddons((a) => (a.length ? [] : a));
+  }, [primaryKey]);
   const { data: availableSlots, isLoading: slotsLoading } = useRoomAvailability(
     selectedDate,
     currentService?.category,
@@ -628,10 +647,29 @@ const BookingPage = () => {
 
       const bookingId = await createBooking();
       await authorizeCard(bookingId);
-      // Same-day add-on treatments — one booking each, same card on file.
+      // Same-day add-on treatments — one booking each, same card on file. The
+      // first booking is already confirmed: if one added treatment can't be
+      // booked, the guest still gets the confirmation and is told which one.
+      const failedAddons: string[] = [];
+      const failedIds = new Set<string>();
       for (const addon of addons) {
-        const addonId = await createAddonBooking(addon);
-        await authorizeCard(addonId);
+        try {
+          const addonId = await createAddonBooking(addon);
+          await authorizeCard(addonId);
+        } catch (e: any) {
+          console.error("[booking] add-on failed", e);
+          failedIds.add(addon.localId);
+          const title = services?.find((s) => s.id === addon.serviceId)?.title ?? "treatment";
+          failedAddons.push(`${title} · ${addon.slot?.label ?? ""} · ${addon.recipientName || formData.name}`);
+        }
+      }
+      if (failedAddons.length) {
+        toast.error(
+          `Your main booking is confirmed, but we couldn't book: ${failedAddons.join("; ")}. Please message us on WhatsApp and we'll arrange it.`,
+          { duration: 20000 },
+        );
+        // The confirmation lists only what was really booked.
+        setAddons((prev) => prev.filter((a) => !failedIds.has(a.localId)));
       }
       setConfirmationCode((bookingId || "").slice(0, 8).toUpperCase());
       // Confirmed by save_card_authorization (card on file, paid at the visit): a booking, not revenue.
@@ -1430,13 +1468,14 @@ const BookingPage = () => {
                           <button type="button" className="font-body text-xs text-spa-sage underline hover:text-foreground shrink-0" onClick={() => setStep(intakeStepIdx)}>{t("booking.summary.edit")}</button>
                         </div>
                       )}
-                      {allowAddons && selectedDate && (
+                      {allowAddons && selectedDate && primaryInterval && (
                         <AddOnTreatments
                           date={selectedDate}
                           services={services ?? []}
                           primaryName={formData.name}
                           addons={addons}
                           setAddons={setAddons}
+                          primary={primaryInterval}
                         />
                       )}
                       {currentService && (

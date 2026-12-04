@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { useRoomAvailability, type TimeSlot } from "@/hooks/useRoomAvailability";
+import { useRoomAvailability, type PendingInterval, type TimeSlot } from "@/hooks/useRoomAvailability";
 import { formatCRC } from "@/lib/currency";
 import { Plus, X, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -26,9 +26,15 @@ interface Props {
   primaryName: string;
   addons: AddonItem[];
   setAddons: React.Dispatch<React.SetStateAction<AddonItem[]>>;
+  /** The first person's treatment (its room and time). Its room is not offered
+   *  again at the same time, and "for me" can't overlap it. room_id is null for
+   *  a visit at the guest's location. */
+  primary?: PendingInterval | null;
 }
 
-export function AddOnTreatments({ date, services, primaryName, addons, setAddons }: Props) {
+const overlaps = (a: { start: Date; end: Date }, b: { start: Date; end: Date }) => a.start < b.end && a.end > b.start;
+
+export function AddOnTreatments({ date, services, primaryName, addons, setAddons, primary = null }: Props) {
   const [composing, setComposing] = useState(false);
   const [svcId, setSvcId] = useState("");
   const [forSame, setForSame] = useState(true);
@@ -39,16 +45,55 @@ export function AddOnTreatments({ date, services, primaryName, addons, setAddons
   // Only treatments can be added on (same card-on-file flow).
   const options = services.filter((s) => s.type === "treatment");
 
+  const svcById = (id: string) => services.find((s) => s.id === id);
+
+  // Everything already in this order: the first person + treatments added before.
+  // Their rooms and therapists are taken, so the next pick never lands on them
+  // (before, the same room could be offered again and the server refused it).
+  const added = addons
+    .filter((a) => a.slot)
+    .map((a) => ({
+      room_id: a.slot!.room.id,
+      secondary_room_id: a.slot!.secondaryRoomId ?? null,
+      start: a.slot!.time,
+      end: new Date(a.slot!.time.getTime() + Number(svcById(a.serviceId)?.duration_minutes ?? 60) * 60000),
+      samePerson: a.forSamePerson,
+    }));
+  const pending: PendingInterval[] = [...(primary ? [primary] : []), ...added];
+
   const { data: slots, isLoading } = useRoomAvailability(
     date,
     svc?.category,
     svc?.duration_minutes,
     svc?.title,
+    pending,
   );
+
+  // One button per time (a free room is picked for it). "For me" can't overlap
+  // the guest's own treatments: back-to-back only.
+  const times = useMemo(() => {
+    const dur = Number(svc?.duration_minutes ?? 0);
+    const mine = [...(primary ? [primary] : []), ...added.filter((a) => a.samePerson)];
+    const seen = new Set<number>();
+    const out: TimeSlot[] = [];
+    for (const s of slots ?? []) {
+      const t = s.time.getTime();
+      if (seen.has(t)) continue;
+      const iv = { start: s.time, end: new Date(t + dur * 60000) };
+      if (forSame && mine.some((m) => overlaps(iv, m))) continue;
+      seen.add(t);
+      out.push(s);
+    }
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [slots, forSame, svc?.duration_minutes, primary?.start?.getTime(), primary?.end?.getTime(), addons]);
+
+  // The chosen time must still be on the list (e.g. after switching "who").
+  const slotOk = !!slot && times.some((s) => s.time.getTime() === slot.time.getTime() && s.room.id === slot.room.id);
 
   const reset = () => { setSvcId(""); setForSame(true); setName(""); setSlot(null); setComposing(false); };
 
-  const canAdd = !!svcId && !!slot && (forSame || name.trim().length >= 2);
+  const canAdd = !!svcId && slotOk && (forSame || name.trim().length >= 2);
 
   const add = () => {
     if (!canAdd || !slot) return;
@@ -65,8 +110,6 @@ export function AddOnTreatments({ date, services, primaryName, addons, setAddons
     ]);
     reset();
   };
-
-  const svcById = (id: string) => services.find((s) => s.id === id);
 
   return (
     <div className="rounded-2xl border border-dashed border-border p-5 space-y-3">
@@ -127,14 +170,14 @@ export function AddOnTreatments({ date, services, primaryName, addons, setAddons
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
-                onClick={() => setForSame(true)}
+                onClick={() => { setForSame(true); setSlot(null); }}
                 className={cn("rounded-lg border px-3 py-2 text-sm font-body transition-colors", forSame ? "border-spa-sage bg-spa-sage/10 text-foreground" : "border-border text-muted-foreground hover:bg-muted/50")}
               >
                 For me (back-to-back)
               </button>
               <button
                 type="button"
-                onClick={() => setForSame(false)}
+                onClick={() => { setForSame(false); setSlot(null); }}
                 className={cn("rounded-lg border px-3 py-2 text-sm font-body transition-colors", !forSame ? "border-spa-sage bg-spa-sage/10 text-foreground" : "border-border text-muted-foreground hover:bg-muted/50")}
               >
                 For someone else
@@ -154,16 +197,16 @@ export function AddOnTreatments({ date, services, primaryName, addons, setAddons
               <label className="font-body text-xs font-medium text-foreground">Time (same day)</label>
               {isLoading ? (
                 <p className="text-xs text-muted-foreground flex items-center gap-1.5"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Checking availability…</p>
-              ) : (slots && slots.length > 0) ? (
+              ) : times.length > 0 ? (
                 <div className="grid grid-cols-3 gap-1.5 max-h-40 overflow-y-auto">
-                  {slots.map((s, i) => (
+                  {times.map((s, i) => (
                     <button
                       key={`${s.time.toISOString()}-${i}`}
                       type="button"
                       onClick={() => setSlot(s)}
                       className={cn(
                         "rounded-lg border px-2 py-1.5 text-xs font-body transition-colors",
-                        slot?.time.getTime() === s.time.getTime() && slot?.room.id === s.room.id
+                        slot?.time.getTime() === s.time.getTime()
                           ? "border-spa-sage bg-spa-sage/10 text-foreground"
                           : "border-border text-muted-foreground hover:bg-muted/50",
                       )}

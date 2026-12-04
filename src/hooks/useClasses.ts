@@ -79,6 +79,28 @@ export function useRequestEvents() {
   });
 }
 
+/** How far ahead the Classes pages list sessions. */
+export const UPCOMING_WINDOW_DAYS = 42;
+
+/**
+ * Upcoming sessions for the Classes pages: everything in the next 6 weeks, plus
+ * the next session of any class that only happens later. (Before, only the
+ * first 50 sessions were read, so with many classes on the schedule a class
+ * whose first date came after them never showed on the website.)
+ */
+export function pickUpcomingSessions<T extends { class_id: string; start_time: string }>(rows: T[], now: Date = new Date()): T[] {
+  const horizon = now.getTime() + UPCOMING_WINDOW_DAYS * 86_400_000;
+  const inWindow = new Set<string>();
+  for (const r of rows) if (new Date(r.start_time).getTime() <= horizon) inWindow.add(r.class_id);
+  const firstLater = new Set<string>();
+  return rows.filter((r) => {
+    if (new Date(r.start_time).getTime() <= horizon) return true;
+    if (inWindow.has(r.class_id) || firstLater.has(r.class_id)) return false;
+    firstLater.add(r.class_id);
+    return true;
+  });
+}
+
 export function useUpcomingEvents() {
   const { language } = useLanguage();
   return useQuery({
@@ -91,12 +113,12 @@ export function useUpcomingEvents() {
         .gte("start_time", now)
         .eq("is_cancelled", false)
         .order("start_time", { ascending: true })
-        .limit(50);
+        .limit(1000);
       if (error) throw error;
       // Closed days (studio shut) are hidden; the database refuses bookings on them too.
       const closed = await fetchClosedClassDays();
-      return (data ?? [])
-        .filter((s: any) => s.classes?.is_active && !closed.has(spaDateKey(s.start_time)))
+      const open = (data ?? []).filter((s: any) => s.classes?.is_active && !closed.has(spaDateKey(s.start_time)));
+      return pickUpcomingSessions(open as any[])
         .map((s: any) => ({
           ...s,
           classes: localizeRow(s.classes, language, CLASS_I18N_FIELDS),
@@ -112,7 +134,9 @@ export function useWeekEvents() {
     queryFn: async () => {
       const { startOfWeek, addDays } = await import("date-fns");
       const weekStart = startOfWeek(new Date(), { weekStartsOn: 1 });
-      const rangeEnd = addDays(weekStart, 35); // 5 weeks
+      // Every week the admin has scheduled (before: only 5 weeks, so the
+      // calendar showed later weeks empty although the classes were saved).
+      const rangeEnd = addDays(weekStart, 371); // ~1 year
       const { data, error } = await supabase
         .from("class_schedule")
         .select("*, classes(*)")
@@ -120,7 +144,7 @@ export function useWeekEvents() {
         .lt("start_time", rangeEnd.toISOString())
         .eq("is_cancelled", false)
         .order("start_time", { ascending: true })
-        .limit(200);
+        .limit(1000);
       if (error) throw error;
       // Closed days (studio shut) are hidden; the database refuses bookings on them too.
       const closed = await fetchClosedClassDays();

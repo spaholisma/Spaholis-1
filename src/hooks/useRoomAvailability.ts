@@ -33,15 +33,29 @@ function formatSlotLabel(d: Date): string {
   return `${hour12}:${minute.toString().padStart(2, "0")} ${suffix}`;
 }
 
+/** A treatment already chosen in this same order but not booked yet (the
+ *  first person's slot, other added treatments). It holds its room and one
+ *  therapist exactly like a booking does, so the next pick can't land on it. */
+export interface PendingInterval {
+  room_id: string | null;
+  secondary_room_id?: string | null;
+  start: Date;
+  end: Date;
+}
+
 export function useRoomAvailability(
   date: Date | undefined,
   serviceCategory: string | undefined,
   durationMinutes: number | undefined,
   serviceTitle?: string,
+  pending: PendingInterval[] = [],
 ) {
   const { data: weeklyHours } = useBusinessHours();
+  const pendingKey = pending
+    .map((p) => `${p.room_id ?? ""}/${p.secondary_room_id ?? ""}/${p.start.getTime()}/${p.end.getTime()}`)
+    .join(",");
   return useQuery({
-    queryKey: ["room-availability", date?.toISOString(), serviceCategory, durationMinutes, serviceTitle, weeklyHours],
+    queryKey: ["room-availability", date?.toISOString(), serviceCategory, durationMinutes, serviceTitle, weeklyHours, pendingKey],
     enabled: !!date && !!serviceCategory && !!durationMinutes && !!weeklyHours,
     refetchInterval: 60_000,
     refetchOnWindowFocus: true,
@@ -140,6 +154,8 @@ export function useRoomAvailability(
         ...(bookings ?? []).filter((b: any) => !b.offsite_location).map((b: any) => ({ start: new Date(b.start_time), end: new Date(b.end_time) })),
         ...(internal ?? []).map((i: any) => ({ start: new Date(i.busy_start), end: new Date(i.busy_end) })),
         ...(offsite ?? []).map((o: any) => ({ start: new Date(o.busy_start), end: new Date(o.busy_end) })),
+        // Treatments of this same order (in the spa) need a therapist too.
+        ...pending.filter((p) => p.room_id).map((p) => ({ start: p.start, end: p.end })),
       ].filter((b) => !isNaN(b.start.getTime()) && !isNaN(b.end.getTime()));
       const hasTherapistCapacity = (start: Date, end: Date, needed: number) => {
         if (!capWindows.some((w) => start < w.end && end > w.start)) return true;
@@ -176,6 +192,13 @@ export function useRoomAvailability(
           secondary_room_id: null,
           start: new Date(i.busy_start),
           end: new Date(i.busy_end),
+        })),
+        // Rooms already taken by this same order.
+        ...pending.map((p) => ({
+          room_id: p.room_id,
+          secondary_room_id: p.secondary_room_id ?? null,
+          start: p.start,
+          end: p.end,
         })),
       ].filter((x) => x.room_id && !isNaN(x.start.getTime()) && !isNaN(x.end.getTime()));
 
