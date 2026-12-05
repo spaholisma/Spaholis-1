@@ -231,7 +231,8 @@ const PrivateClassesPage = () => {
             {(ps as any).ctaTitle}
           </h2>
           <Button asChild variant="spa" size="xl">
-            <Link to="/book">{(ps as any).ctaButton}</Link>
+            {/* Straight to the private class request (one person; the guest picks the class there). */}
+            <Link to={privateRequestPath({ kind: "oneOnOne", kindTitle: (ps as any).classes?.oneOnOne?.title || "One-on-One Private Class", people: 1 })}>{(ps as any).ctaButton}</Link>
           </Button>
         </motion.div>
       </section>

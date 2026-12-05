@@ -170,3 +170,14 @@ describe("the database and the emails", () => {
     expect(fn).toMatch(/: "To be confirmed by the Holis team"\)/);
   });
 });
+
+describe("Private Sessions page: the bottom button", () => {
+  it("“Book a Private Class” opens the private class request, not the treatments booking", () => {
+    const page = read("src/pages/PrivateClasses.tsx");
+    expect(page).not.toContain('<Link to="/book">{(ps as any).ctaButton}</Link>');
+    expect(page).toMatch(/<Link to=\{privateRequestPath\(\{ kind: "oneOnOne", [^}]*people: 1 \}\)\}>\{\(ps as any\)\.ctaButton\}<\/Link>/);
+    const q = new URLSearchParams(privateRequestPath({ kind: "oneOnOne", kindTitle: "One-on-One Private Class", people: 1 }).split("?")[1]);
+    expect(q.get("service")).toBe("consultation");
+    expect(q.get("private")).toBe("oneOnOne");
+  });
+});
