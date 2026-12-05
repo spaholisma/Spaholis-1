@@ -181,7 +181,7 @@ export function TeacherPassStudio({ dropIn }: { dropIn?: React.ReactNode }) {
 
   return (
     <LayoutGroup>
-      <div className="grid gap-6 lg:grid-cols-12 lg:gap-8 items-start">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-8 items-start">
         <div className="lg:col-span-5 space-y-4">
           {dropIn}
           {passes.map((pass, i) => {
@@ -539,7 +539,7 @@ function HerPassCard({
                 {/* No online price yet: how she is paid, and let her know you are coming. */}
                 {!canBuyOnline && (
                 <div className="rounded-2xl border border-border p-4">
-                  <div className="grid gap-2 sm:grid-cols-2 mb-3">
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 mb-3">
                     <Input placeholder="Your name *" value={form.name}
                       onChange={(e) => setForm({ ...form, name: e.target.value })} className="sm:col-span-2" />
                     <Input type="email" placeholder="Email" value={form.email}

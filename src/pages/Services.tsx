@@ -607,7 +607,7 @@ function SeoContentSection() {
         </motion.div>
 
         {/* Service blocks */}
-        <div className="grid gap-8 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-8 md:grid-cols-2">
           {(["massage", "facials", "body", "holistic"] as const).map((key) => (
             <motion.div
               key={key}

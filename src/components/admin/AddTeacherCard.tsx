@@ -96,7 +96,7 @@ export function AddTeacherCard({ teacherNames, onAdded }: { teacherNames: string
         </div>
       )}
 
-      <div className="grid gap-2 sm:grid-cols-[1fr_1fr_8rem]">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1fr_8rem]">
         <div>
           <label htmlFor="teacher-name" className="text-[11px] text-muted-foreground">Her name, as on the class schedule</label>
           <Input id="teacher-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Evelina" className="h-9" />

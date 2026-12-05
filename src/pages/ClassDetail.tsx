@@ -190,7 +190,7 @@ export default function ClassDetail() {
 
       {/* pb leaves room for the pinned bar so it never covers the last words */}
       <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-12 pb-36">
-        <div className="grid gap-8 lg:grid-cols-[1.6fr_1fr]">
+        <div className="grid grid-cols-1 gap-8 lg:grid-cols-[1.6fr_1fr]">
           <div>
             {cls.description && (
               <div className="spa-body whitespace-pre-line">

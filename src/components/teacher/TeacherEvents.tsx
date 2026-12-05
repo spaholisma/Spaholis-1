@@ -229,7 +229,7 @@ export function TeacherEvents({ teacherId, teacherName }: { teacherId: string; t
           <Button size="sm" onClick={() => open()}><Plus className="h-4 w-4 mr-1" /> New event</Button>
         </div>
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {events.map((e) => {
             const d = datesOf.get(e.id) ?? { upcoming: [], past: 0 };
             const next = d.upcoming[0];

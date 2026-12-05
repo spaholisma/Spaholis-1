@@ -155,7 +155,7 @@ ${box}
         Edit the wording anytime in <span className="font-medium">Client Emails → Receipts</span>.
       </p>
 
-      <div className="grid gap-8 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
         {/* Form */}
         <div className="space-y-5">
           <div>
@@ -176,7 +176,7 @@ ${box}
             </div>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-2">
               <Label htmlFor="r-email" className="font-body text-sm">Recipient email *</Label>
               <Input id="r-email" type="email" value={to} onChange={(e) => setTo(e.target.value)} placeholder={kind === "commission" ? "hotel@example.com" : kind === "teacher" ? "teacher@email.com" : "client@email.com"} maxLength={255} />
@@ -202,7 +202,7 @@ ${box}
             <Input id="r-paidto" value={paidTo} onChange={(e) => setPaidTo(e.target.value)} placeholder={kind === "commission" ? "Hotel Costa Verde" : kind === "teacher" ? "Betza" : "Ana López"} maxLength={120} />
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-2">
               <Label htmlFor="r-date" className="font-body text-sm">Date</Label>
               <Input id="r-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />

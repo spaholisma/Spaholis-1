@@ -45,11 +45,11 @@ export function WellnessProgramsSection() {
         </motion.div>
 
         {isLoading ? (
-          <div className="grid gap-6 md:grid-cols-3">
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
             {[0, 1, 2].map((i) => <Skeleton key={i} className="h-[520px] rounded-2xl" />)}
           </div>
         ) : (
-          <div className="grid gap-6 md:grid-cols-3">
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
             {programs.map((program, i) => {
               const { phases, summary, includes } = parseProgramDescription(program.description);
               const lead = phases[0]?.text || summary;

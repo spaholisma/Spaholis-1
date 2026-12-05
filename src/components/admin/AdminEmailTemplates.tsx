@@ -412,7 +412,7 @@ export function AdminEmailTemplates() {
             <h4 className="font-heading text-sm font-semibold uppercase tracking-wider text-muted-foreground mb-3">
               {CATEGORY_LABEL[category] ?? category}
             </h4>
-            <div className="grid gap-3 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               {items.map((t) => (
                 <div key={t.id} className="bg-card rounded-2xl border border-border p-4 flex flex-col gap-2">
                   <div className="flex items-start justify-between gap-2">
@@ -449,7 +449,7 @@ export function AdminEmailTemplates() {
           </DialogHeader>
 
           {editing && (
-            <div className="grid gap-6 lg:grid-cols-2">
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
               {/* Editor */}
               <div className="space-y-4">
                 <div className="flex items-center justify-between rounded-lg border border-border p-3">

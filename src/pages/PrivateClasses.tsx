@@ -91,7 +91,7 @@ const PrivateClassesPage = () => {
             <h2 {...cmsEditProps("privateSessions.offeringsTitle")} className="spa-heading-lg text-foreground">{ps.offeringsTitle}</h2>
           </motion.div>
 
-          <div className="grid gap-6 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
             {privateClasses.map((cls, i) => {
               const isFixed = cls.fixed !== null && cls.fixed !== undefined;
               const count = getCount(cls);

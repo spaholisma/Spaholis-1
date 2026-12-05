@@ -92,7 +92,7 @@ export function AdminTheme() {
         </div>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {COLOR_KEYS.map((key) => {
           const hex = hslStrToHex(theme.colors[key]);
           return (

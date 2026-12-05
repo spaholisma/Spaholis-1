@@ -152,7 +152,7 @@ export function ServiceDetailModal({ service, open, onOpenChange }: Props) {
                   // The highlights sit together in one grid, drawn at the first of them.
                   if (features[0] !== b) return null;
                   return (
-                    <div key={i} className="grid gap-3 sm:grid-cols-2">
+                    <div key={i} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       {features.map((f, j) => f.kind === "feature" && (
                         <motion.div
                           key={f.title}

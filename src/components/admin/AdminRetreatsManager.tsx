@@ -709,7 +709,7 @@ function PricingEditor({ tiers, onChange }: { tiers: PricingTier[]; onChange: (t
               <Trash2 className="h-4 w-4" />
             </IconBtn>
           </div>
-          <div className="grid gap-5 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
             <div className="space-y-2">
               <p className="font-body text-xs font-semibold uppercase tracking-wider text-muted-foreground">With accommodation</p>
               <PriceRows rows={t.with_accommodation ?? []} placeholder="e.g. single" onChange={(r) => update(i, { with_accommodation: r })} />

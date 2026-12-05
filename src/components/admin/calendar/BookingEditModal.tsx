@@ -19,6 +19,7 @@ import { bodyZoneNames, bodyZoneExtraLabel } from "@/components/booking/BodyZone
 import { spaLocalToInstant, spaLocalParts } from "@/lib/businessHours";
 // Two decimals, like the cancellation email reception will get: $65.50, not $66.
 import { formatUsd } from "@/lib/currency";
+import { cn } from "@/lib/utils";
 import { appointmentStart, cancellationFee, cancellationWindow } from "@/lib/cancellationPolicy";
 
 /** A datetime-local value ("YYYY-MM-DDTHH:mm") in Costa Rica time, whatever
@@ -155,6 +156,9 @@ interface BookingEditModalProps {
    *  cannot read the bookings or card tables directly. */
   detail?: any;
 }
+
+/** A footer action: icon over its name on a phone, icon beside it on desktop. */
+const FOOTER_ACTION = "h-auto min-w-0 flex-col gap-0.5 whitespace-normal px-1.5 py-1.5 text-[11px] leading-tight sm:h-9 sm:flex-row sm:gap-1 sm:min-w-fit sm:shrink-0 sm:whitespace-nowrap sm:px-3 sm:py-2 sm:text-sm";
 
 export function BookingEditModal({ booking, open, onOpenChange, onSaved, services, onDuplicated, readOnly = false, detail = null }: BookingEditModalProps) {
   const [form, setForm] = useState({
@@ -1048,27 +1052,30 @@ export function BookingEditModal({ booking, open, onOpenChange, onSaved, service
           <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>Close</Button>
         </DialogFooter>
         ) : (
-        <DialogFooter className="sticky bottom-0 z-10 flex-row sm:flex-row flex-wrap items-center justify-between gap-2 sm:space-x-0 border-t border-border bg-background px-5 py-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <Button variant="destructive" size="sm" onClick={handleDelete} className="gap-1">
-              <Trash2 className="h-3.5 w-3.5" /> Delete
+        <DialogFooter className="sticky bottom-0 z-10 flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:space-x-0 border-t border-border bg-background px-5 py-3">
+          {/* Phone: a tidy row of small actions (icon over its name, equal
+              widths), then Close · Save as two big buttons under the thumb.
+              Desktop: one row, actions left, Close/Save right. */}
+          <div className="grid grid-flow-col auto-cols-fr gap-2 sm:flex sm:flex-wrap sm:items-center">
+            <Button variant="outline" size="sm" onClick={handleDelete} className={cn(FOOTER_ACTION, "border-destructive/40 text-destructive hover:bg-destructive/5 hover:text-destructive sm:border-transparent sm:bg-destructive sm:text-destructive-foreground sm:hover:bg-destructive/90 sm:hover:text-destructive-foreground")}>
+              <Trash2 className="h-4 w-4 sm:h-3.5 sm:w-3.5" /> Delete
             </Button>
             {canDuplicate && (
-            <Button variant="ghost" size="sm" onClick={handleDuplicate} disabled={saving} className="gap-1" title="Create a copy for the same guest">
-              <Copy className="h-3.5 w-3.5" /> Duplicate
+            <Button variant="outline" size="sm" onClick={handleDuplicate} disabled={saving} className={cn(FOOTER_ACTION, "sm:border-transparent sm:bg-transparent")} title="Create a copy for the same guest">
+              <Copy className="h-4 w-4 sm:h-3.5 sm:w-3.5" /> Duplicate
             </Button>
             )}
             {booking && booking.status !== "cancelled" && form.status !== "cancelled" && (
               <Button variant="outline" size="sm" onClick={startCancellation} disabled={saving}
-                className="gap-1 border-destructive/40 text-destructive hover:bg-destructive/5 hover:text-destructive">
-                <Ban className="h-3.5 w-3.5" /> Cancel appointment
+                className={cn(FOOTER_ACTION, "border-destructive/40 text-destructive hover:bg-destructive/5 hover:text-destructive")}>
+                <Ban className="h-4 w-4 sm:h-3.5 sm:w-3.5" /> Cancel appointment
               </Button>
             )}
           </div>
-          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-            <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>Close</Button>
-            <Button size="sm" onClick={handleSave} disabled={saving}
-              className={cancellingNow ? "bg-destructive text-destructive-foreground hover:bg-destructive/90" : undefined}>
+          <div className="grid grid-cols-2 gap-2 sm:ml-auto sm:flex sm:items-center">
+            <Button variant="outline" onClick={() => onOpenChange(false)} className="h-10 px-2 sm:h-9 sm:shrink-0 sm:px-3">Close</Button>
+            <Button onClick={handleSave} disabled={saving}
+              className={cn("h-10 px-2 sm:h-9 sm:shrink-0 sm:px-3", cancellingNow && "bg-destructive text-destructive-foreground hover:bg-destructive/90")}>
               {saving ? "Saving..." : cancellingNow ? "Confirm cancellation" : "Save Changes"}
             </Button>
           </div>

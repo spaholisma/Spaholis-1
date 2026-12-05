@@ -133,3 +133,18 @@ describe("Edit Booking: the same booking details", () => {
     expect(charge).not.toMatch(/not null|drop column|delete from|update public/i);
   });
 });
+
+describe("Phone: calendar windows", () => {
+  it("iPhone date / time fields can shrink to their box (Safari gave them a fixed width)", () => {
+    const css = read("src/index.css");
+    expect(css).toMatch(/@supports \(-webkit-touch-callout: none\)\s*\{[\s\S]*input\[type="date"\][\s\S]*appearance: none;[\s\S]*min-width: 0;/);
+    expect(css).toContain('input[type="time"]::-webkit-date-and-time-value');
+  });
+
+  it("Edit Booking footer: equal small actions in one row, then Close · Save", () => {
+    const modal = read("src/components/admin/calendar/BookingEditModal.tsx");
+    expect(modal).toContain('<div className="grid grid-flow-col auto-cols-fr gap-2 sm:flex sm:flex-wrap sm:items-center">');
+    expect(modal).toContain('<div className="grid grid-cols-2 gap-2 sm:ml-auto sm:flex sm:items-center">');
+    expect(modal.match(/className=\{cn\(FOOTER_ACTION/g)).toHaveLength(3);
+  });
+});

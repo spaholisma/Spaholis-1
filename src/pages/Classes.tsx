@@ -243,7 +243,7 @@ const ClassesPage = () => {
           </div>
           <h2 className="spa-heading-lg text-foreground">{cls.membershipsTitle}</h2>
           <p className="spa-body mt-3 max-w-xl mx-auto">{cls.membershipsSubtitle}</p>
-          <Button size="lg" className="mt-6 rounded-full" asChild>
+          <Button size="lg" className="mt-6 max-w-full rounded-full px-6 sm:px-8" asChild>
             <Link to="/memberships">See passes & memberships</Link>
           </Button>
         </motion.section>

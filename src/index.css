@@ -213,3 +213,26 @@
 .holis-phone-input .PhoneInputInput::placeholder {
   color: hsl(var(--muted-foreground));
 }
+
+/* Safari on iPhone gives date / time fields a fixed inner width that ignores
+   the box they sit in, so they stuck out of their card (Edit Booking "When",
+   forms with a date). Only on iPhone/iPad (-webkit-touch-callout exists only
+   there): plain field look, may shrink, value aligned like every other field. */
+@supports (-webkit-touch-callout: none) {
+  input[type="date"],
+  input[type="time"],
+  input[type="datetime-local"],
+  input[type="month"] {
+    -webkit-appearance: none;
+    appearance: none;
+    min-width: 0;
+    max-width: 100%;
+  }
+  input[type="date"]::-webkit-date-and-time-value,
+  input[type="time"]::-webkit-date-and-time-value,
+  input[type="datetime-local"]::-webkit-date-and-time-value,
+  input[type="month"]::-webkit-date-and-time-value {
+    text-align: left;
+    margin: 0;
+  }
+}

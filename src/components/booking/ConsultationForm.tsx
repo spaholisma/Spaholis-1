@@ -350,7 +350,7 @@ export const ConsultationForm = () => {
 
             {/* Private class: the class and teacher on the left, the details on
                 the right, so the whole request fits on one screen. */}
-            <div className={privateKind ? "grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-start lg:gap-10" : ""}>
+            <div className={privateKind ? "grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-start lg:gap-10" : ""}>
             {privateKind && (
               <div className="space-y-4 lg:sticky lg:top-24">
                 <div className="flex items-center justify-between gap-4 rounded-3xl bg-foreground px-5 py-4 text-background shadow-md">
@@ -409,7 +409,7 @@ export const ConsultationForm = () => {
                 />
               </div>
 
-              <div className={privateKind ? "grid gap-5 sm:grid-cols-2" : "space-y-6"}>
+              <div className={privateKind ? "grid grid-cols-1 gap-5 sm:grid-cols-2" : "space-y-6"}>
               <div className="space-y-2">
                 <Label htmlFor="name" className="font-body text-sm">{t("consultation.name")} *</Label>
                 <Input

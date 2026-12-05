@@ -182,7 +182,7 @@ const WellnessProgramsPage = () => {
             <p className="font-body text-xs font-semibold uppercase tracking-[0.2em] text-spa-sage">{c.stepsEyebrow}</p>
             <h2 className="font-heading text-3xl sm:text-4xl font-light text-foreground">{c.stepsTitle}</h2>
           </motion.div>
-          <div className="grid gap-6 md:grid-cols-3">
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
             {c.steps.map((step, i) => {
               const Icon = STEP_ICONS[i] || CalendarCheck;
               return (

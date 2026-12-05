@@ -268,7 +268,7 @@ function Profile({ p, bio, onPass, onPrivate }: {
               </p>
             </div>
           ) : (
-            <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
               {p.classes.map((block) => { const { cls, bookable, when } = block; return (
                 <article key={cls.id} className="group flex flex-col overflow-hidden rounded-3xl border border-border bg-card transition-shadow hover:shadow-xl">
                   <div className="relative h-44 overflow-hidden bg-spa-sage/15">
@@ -309,7 +309,7 @@ function Profile({ p, bio, onPass, onPrivate }: {
           <motion.section {...reveal} id="private" className="scroll-mt-32 border-t border-border py-16 sm:py-20">
             <SectionTitle icon={<Sparkles className="h-5 w-5" />} eyebrow="Just for you" title={`Private classes with ${first}`}
               note="One-on-one, for two or a small group, at her own prices — tell her where and when you would like it." />
-            <div className="grid gap-6 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
               {p.privates.map((o) => {
                 const prices = [
                   { label: "1 person", value: offeringPrice(o, "oneOnOne", 1) },
@@ -361,7 +361,7 @@ function Profile({ p, bio, onPass, onPrivate }: {
           <motion.section {...reveal} id="passes" className="scroll-mt-32 border-t border-border py-16 sm:py-20">
             <SectionTitle icon={<Ticket className="h-5 w-5" />} eyebrow="Practice more, save more" title={`Passes with ${first}`}
               note="Buy online with PayPal or a card — paid to Holis Wellness Center — or ask her about other ways to pay." />
-            <div className="grid gap-5 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
               {p.passes.map((pass) => (
                 <article key={pass.membership_id} className="relative flex overflow-hidden rounded-3xl border border-border bg-card transition-shadow hover:shadow-lg">
                   {/* A ticket: the price on the stub, a perforated line, the pass */}
