@@ -910,6 +910,12 @@ export function AdminClassCalendarWithAttendees() {
   const goNext = () => setCurrentDate(
     viewMode === "month" ? addMonths(currentDate, 1) : viewMode === "week" ? addWeeks(currentDate, 1) : addDays(currentDate, 1)
   );
+  // Is today inside what's on screen?
+  const now = new Date();
+  const showsToday =
+    viewMode === "month" ? isSameMonth(currentDate, now)
+    : viewMode === "week" ? isSameDay(startOfWeek(currentDate), startOfWeek(now))
+    : isSameDay(currentDate, now);
   const headerTitle =
     viewMode === "month" ? format(currentDate, "MMMM yyyy")
     : viewMode === "week" ? `${format(startOfWeek(currentDate), "MMM d")} – ${format(endOfWeek(currentDate), "MMM d, yyyy")}`
@@ -933,7 +939,19 @@ export function AdminClassCalendarWithAttendees() {
           <Button variant="outline" size="icon" onClick={goNext}>
             <ChevronRight className="h-4 w-4" />
           </Button>
-          <Button variant="ghost" size="sm" onClick={() => setCurrentDate(new Date())}>Today</Button>
+          {/* Back to today in one tap; it stands out once you've moved away. */}
+          <button
+            type="button"
+            onClick={() => setCurrentDate(new Date())}
+            className={cn(
+              "rounded-full border px-3 py-1 font-body text-xs font-semibold transition-colors",
+              showsToday
+                ? "border-border text-muted-foreground hover:text-foreground"
+                : "border-spa-sage/50 bg-spa-sage/10 text-spa-sage hover:bg-spa-sage/20",
+            )}
+          >
+            Today
+          </button>
           {/* View switch: Month / Week / Day (like the Treatments calendar) */}
           <div className="inline-flex rounded-lg border border-border p-0.5 ml-1">
             {(["month", "week", "day"] as ClassViewMode[]).map((m) => (

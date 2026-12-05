@@ -97,7 +97,7 @@ export function JourneyCard({
             Details
             <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1" aria-hidden="true" />
           </span>
-          <Button size="sm" className="rounded-full px-5" asChild onClick={(e: React.MouseEvent) => e.stopPropagation()}>
+          <Button size="sm" className="relative z-20 rounded-full px-5" asChild onClick={(e: React.MouseEvent) => e.stopPropagation()}>
             <Link to={cta.to}>{cta.label}</Link>
           </Button>
         </div>
@@ -139,7 +139,17 @@ export function JourneyCard({
         className="h-full"
       >
         {href ? (
-          <Link to={href} className={shell}>{body}</Link>
+          // The whole card opens the page through a link laid over it; the
+          // button sits above it. (Before, the button's link was INSIDE the
+          // card's link — invalid HTML that some phones handle badly.)
+          <div className={shell}>
+            <Link
+              to={href}
+              aria-label={`${title} — details`}
+              className="absolute inset-0 z-10 rounded-3xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            />
+            {body}
+          </div>
         ) : (
           <div
             role="button"

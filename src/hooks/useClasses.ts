@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchClosedClassDays, spaDateKey } from "@/lib/classClosures";
 import { useLanguage } from "@/i18n/LanguageProvider";
+import type { Language } from "@/i18n";
 import { localizeRow, localizeRows } from "@/lib/localizeRow";
 import { fetchRequestClassIds } from "@/lib/classRequests";
 
@@ -101,28 +102,42 @@ export function pickUpcomingSessions<T extends { class_id: string; start_time: s
   });
 }
 
+// What the public pages need of a session (not the internal pay fields).
+const SESSION_COLUMNS = "id, class_id, start_time, end_time, spots_remaining, is_cancelled, instructor";
+
+/**
+ * Sessions + their class, without repeating the class in every row: the
+ * sessions, the active classes and the closed days load at the same time and
+ * are joined here. (Before, `classes(*)` copied each class's full description
+ * into all ~280 sessions: ~440 KB per load instead of ~100 KB.)
+ */
+async function loadSessions(
+  build: (q: any) => any,
+  language: Language,
+): Promise<ScheduleRow[]> {
+  const [sessions, classes, closed] = await Promise.all([
+    build(supabase.from("class_schedule").select(SESSION_COLUMNS)).eq("is_cancelled", false).order("start_time", { ascending: true }).limit(1000),
+    supabase.from("classes").select("*").eq("is_active", true),
+    fetchClosedClassDays(),
+  ]);
+  if (sessions.error) throw sessions.error;
+  if (classes.error) throw classes.error;
+  const byId = new Map<string, ClassRow>();
+  for (const c of (classes.data ?? []) as any[]) byId.set(c.id, localizeRow(c, language, CLASS_I18N_FIELDS) as ClassRow);
+  // Closed days (studio shut) are hidden; the database refuses bookings on them too.
+  return ((sessions.data ?? []) as any[])
+    .filter((s) => byId.has(s.class_id) && !closed.has(spaDateKey(s.start_time)))
+    .map((s) => ({ ...s, classes: byId.get(s.class_id)! })) as ScheduleRow[];
+}
+
 export function useUpcomingEvents() {
   const { language } = useLanguage();
   return useQuery({
     queryKey: ["upcoming-events", language],
     queryFn: async () => {
       const now = new Date().toISOString();
-      const { data, error } = await supabase
-        .from("class_schedule")
-        .select("*, classes(*)")
-        .gte("start_time", now)
-        .eq("is_cancelled", false)
-        .order("start_time", { ascending: true })
-        .limit(1000);
-      if (error) throw error;
-      // Closed days (studio shut) are hidden; the database refuses bookings on them too.
-      const closed = await fetchClosedClassDays();
-      const open = (data ?? []).filter((s: any) => s.classes?.is_active && !closed.has(spaDateKey(s.start_time)));
-      return pickUpcomingSessions(open as any[])
-        .map((s: any) => ({
-          ...s,
-          classes: localizeRow(s.classes, language, CLASS_I18N_FIELDS),
-        })) as ScheduleRow[];
+      const open = await loadSessions((q) => q.gte("start_time", now), language);
+      return pickUpcomingSessions(open);
     },
   });
 }
@@ -137,23 +152,10 @@ export function useWeekEvents() {
       // Every week the admin has scheduled (before: only 5 weeks, so the
       // calendar showed later weeks empty although the classes were saved).
       const rangeEnd = addDays(weekStart, 371); // ~1 year
-      const { data, error } = await supabase
-        .from("class_schedule")
-        .select("*, classes(*)")
-        .gte("start_time", weekStart.toISOString())
-        .lt("start_time", rangeEnd.toISOString())
-        .eq("is_cancelled", false)
-        .order("start_time", { ascending: true })
-        .limit(1000);
-      if (error) throw error;
-      // Closed days (studio shut) are hidden; the database refuses bookings on them too.
-      const closed = await fetchClosedClassDays();
-      return (data ?? [])
-        .filter((s: any) => s.classes?.is_active && !closed.has(spaDateKey(s.start_time)))
-        .map((s: any) => ({
-          ...s,
-          classes: localizeRow(s.classes, language, CLASS_I18N_FIELDS),
-        })) as ScheduleRow[];
+      return loadSessions(
+        (q) => q.gte("start_time", weekStart.toISOString()).lt("start_time", rangeEnd.toISOString()),
+        language,
+      );
     },
   });
 }

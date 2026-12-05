@@ -75,7 +75,9 @@ describe("closed days are enforced everywhere", () => {
 
   it("hides closed days on the website", () => {
     const hooks = read("src/hooks/useClasses.ts");
-    expect(hooks.split("!closed.has(spaDateKey(s.start_time))").length - 1).toBe(2);
+    // Both public lists (upcoming + calendar) load through loadSessions, which drops closed days.
+    expect(hooks).toContain("!closed.has(spaDateKey(s.start_time))");
+    expect(hooks.split("loadSessions(").length - 1).toBe(3);
     expect(read("src/pages/ClassBooking.tsx")).toContain("We are closed on this day");
   });
 

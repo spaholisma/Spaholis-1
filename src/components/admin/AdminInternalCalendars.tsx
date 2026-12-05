@@ -1162,11 +1162,12 @@ export function AdminInternalCalendars({ restrictToTreatment = false, readOnly =
                 <h3 className="font-heading text-lg font-semibold truncate">
                   {viewMode !== "month" ? format(currentDate, "EEEE, MMM d") : format(currentDate, "MMMM yyyy")}
                 </h3>
-                {viewMode !== "month" && !isSameDay(currentDate, new Date()) && (
+                {/* Back to today in one tap — in every view (Month too). */}
+                {(viewMode !== "month" ? !isSameDay(currentDate, new Date()) : !isSameMonth(currentDate, new Date())) && (
                   <button
                     type="button"
                     onClick={() => setCurrentDate(new Date())}
-                    className="text-xs font-body font-semibold text-spa-sage underline underline-offset-2"
+                    className="mt-1 rounded-full border border-spa-sage/40 px-3 py-0.5 text-xs font-body font-semibold text-spa-sage transition-colors hover:bg-spa-sage/10"
                   >
                     Today
                   </button>

@@ -8,6 +8,7 @@ import { cmsEditProps } from "@/lib/cmsEdit";
 import { useSiteContent, useSiteSeo } from "@/hooks/useSiteContent";
 import { content as defaults, seo as seoDefaults } from "@/data/content";
 import { HERO_IMAGE_FIRST } from "@/lib/heroImage";
+import { responsiveImage } from "@/lib/sizedImage";
 import { InstructorPortfolios } from "@/components/InstructorPortfolios";
 
 const fade = {
@@ -24,14 +25,20 @@ interface TeamMember {
   image: string;
 }
 
+// Team photos show at most ~400px wide: ask the image CDN for that size, not
+// the original (some were 400 KB each; the About page pulled 2.3 MB).
+const TEAM_PHOTO_SIZES = "(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw";
+const TEAM_PHOTO_WIDTHS = [300, 500, 750, 1000] as const;
+
 function TeamCard({ member }: { member: TeamMember }) {
   return (
     <motion.div {...fade} className="group">
       <div className="aspect-[3/4] rounded-2xl overflow-hidden bg-muted mb-4">
         {member.image ? (
           <img
-            src={member.image}
+            {...responsiveImage(member.image, TEAM_PHOTO_SIZES, 750, TEAM_PHOTO_WIDTHS)}
             alt={member.name}
+            decoding="async"
             className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
             loading="lazy"
           />
@@ -116,7 +123,8 @@ const AboutPage = () => {
               {(about as any).founderImage && (
                 <img
                   {...cmsEditProps("about.founderImage", "image")}
-                  src={(about as any).founderImage}
+                  {...responsiveImage((about as any).founderImage, "(min-width: 768px) 280px, 100vw", 750, TEAM_PHOTO_WIDTHS)}
+                  decoding="async"
                   alt={(about as any).founderImageAlt || about.founderName}
                   className="w-full h-full object-cover"
                   loading="lazy"

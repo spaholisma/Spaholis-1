@@ -63,10 +63,23 @@ export function WeeklyClassCalendar({ events, closures = [], initialDay }: Weekl
     <div>
       {/* Week Navigation (the week grid; a phone has its own day strip) */}
       <div className="hidden md:flex items-center justify-between mb-6">
-        <Button variant="ghost" size="sm" onClick={() => setWeekOffset(weekOffset - 1)}>
+        {/* Past weeks have nothing to book: Previous stops at this week. */}
+        <Button variant="ghost" size="sm" disabled={weekOffset <= 0} onClick={() => setWeekOffset(Math.max(0, weekOffset - 1))}>
           <ChevronLeft className="h-4 w-4 mr-1" /> Previous
         </Button>
-        <span className="font-body text-sm font-medium text-foreground">{weekLabel}</span>
+        <div className="flex items-center gap-3">
+          <span className="font-body text-sm font-medium text-foreground">{weekLabel}</span>
+          {/* Back to this week in one tap, however far ahead the guest went. */}
+          {weekOffset !== 0 && (
+            <button
+              type="button"
+              onClick={() => setWeekOffset(0)}
+              className="rounded-full border border-spa-sage/40 px-3 py-1 font-body text-xs font-semibold text-spa-sage transition-colors hover:bg-spa-sage/10"
+            >
+              Today
+            </button>
+          )}
+        </div>
         <Button variant="ghost" size="sm" onClick={() => setWeekOffset(weekOffset + 1)}>
           Next <ChevronRight className="h-4 w-4 ml-1" />
         </Button>
