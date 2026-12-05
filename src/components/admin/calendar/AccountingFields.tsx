@@ -216,7 +216,7 @@ export function AccountingFields({
             }}
             className="h-9 w-full rounded-md border border-border bg-background px-3 text-sm"
           >
-            <option value="na">N/A · no se hizo On Call ni Out Call</option>
+            <option value="na">N/A · Terapeutas en Horario</option>
             <option value="on">On Call · fuera de horario, en el Spa</option>
             <option value="out">Out Call · fuera de horario, afuera</option>
           </select>
