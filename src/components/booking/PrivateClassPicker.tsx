@@ -11,9 +11,10 @@ import {
   buildClassOptions, initials, type PrivateKind, type SessionWithClass, type TeacherRow,
 } from "@/lib/privateClassRequest";
 import {
-  buildPrivateChoices, findChoice, holisPrivateChoices, offeringPrice, toHolisChoice, usePrivateOfferings,
-  type PrivateChoice,
+  addCatalogChoices, buildPrivateChoices, findChoice, holisPrivateChoices, offeringPrice, toHolisChoice, usePrivateOfferings,
+  type CatalogClass, type PrivateChoice,
 } from "@/lib/privateOfferings";
+import { useLanguage } from "@/i18n/LanguageProvider";
 import { useSiteContent } from "@/hooks/useSiteContent";
 import { privatePricing } from "@/lib/otherOfferings";
 import { TEACHER_PANEL_ENABLED } from "@/lib/features";
@@ -82,6 +83,9 @@ export function PrivateClassPicker({
   // Upcoming sessions often have no teacher on them yet, so who has been
   // giving each class recently fills that in.
   const [recent, setRecent] = useState<SessionWithClass[] | null>(null);
+  // Every class and event in the system, active or not (names only).
+  const [catalog, setCatalog] = useState<CatalogClass[] | null>(null);
+  const { language } = useLanguage();
   const [open, setOpen] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -94,27 +98,32 @@ export function PrivateClassPicker({
       supabase.from("class_schedule").select("class_id, instructor").eq("is_cancelled", false)
         .gte("start_time", since).lte("start_time", new Date().toISOString())
         .not("instructor", "is", null).order("start_time", { ascending: false }).limit(500),
-    ]).then(([tr, r]: any[]) => {
+      // If it can't be read, the list is as before (the schedule's classes).
+      Promise.resolve((supabase as any).rpc("public_class_catalog")).catch(() => null),
+    ]).then(([tr, r, cat]: any[]) => {
       if (!alive) return;
       setTeachers((tr?.data as TeacherRow[]) ?? []);
       setRecent(((r?.data as SessionWithClass[]) ?? []));
+      setCatalog(Array.isArray(cat?.data) ? (cat.data as CatalogClass[]) : []);
     });
     return () => { alive = false; };
   }, []);
 
   // Every choice as the teachers set them up (her own private classes, her classes on the schedule).
   const allOptions = useMemo(() => {
-    if (loadingOfferings || loadingSessions || teachers === null || recent === null) return null;
+    if (loadingOfferings || loadingSessions || teachers === null || recent === null || catalog === null) return null;
     const schedule = buildClassOptions((sessions ?? []) as any, teachers, recent);
     // If her private classes could not be read, the schedule still works.
     return buildPrivateChoices(offerings ?? [], schedule, kind, people);
-  }, [offerings, loadingOfferings, sessions, loadingSessions, teachers, recent, kind, people]);
+  }, [offerings, loadingOfferings, sessions, loadingSessions, teachers, recent, catalog, kind, people]);
   // While Holis runs the private classes: the kinds of class at Holis' prices,
-  // without the teacher's name (except the teachers who keep theirs).
-  const options = useMemo(
-    () => (allOptions && !TEACHER_PANEL_ENABLED ? holisPrivateChoices(allOptions) : allOptions),
-    [allOptions],
-  );
+  // without the teacher's name (except the teachers who keep theirs) — and
+  // then every other class and event in the system, each once.
+  const options = useMemo(() => {
+    if (!allOptions) return allOptions;
+    const base = TEACHER_PANEL_ENABLED ? allOptions : holisPrivateChoices(allOptions);
+    return addCatalogChoices(base, catalog ?? [], language === "es" ? "es" : "en");
+  }, [allOptions, catalog, language]);
   const { data: siteContent } = useSiteContent();
   const studio = privatePricing((siteContent as any)?.privateSessions);
   const studioPrice = offeringPrice(

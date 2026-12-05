@@ -239,3 +239,66 @@ export const choiceLabel = (title: string) => (isGyrotonic(title) ? `${title} (o
 /** The choice a saved private class is, when it has no schedule class — matched by its title. */
 export const choiceOf = (choices: string[], title: string | null | undefined) =>
   choices.find((c) => sameName(c, title)) ?? null;
+
+// ── Every class in the system (Holis' private class list) ───────────────────
+// The list offers every class and event the studio has ever had — active or
+// not, on the schedule or not — once each (public_class_catalog).
+
+export interface CatalogClass {
+  id: string;
+  title: string;
+  title_es?: string | null;
+  category?: string | null;
+  is_active?: boolean | null;
+}
+
+/** A title for comparing: no ®/™, no " with <teacher>", punctuation, spaces and case ignored. */
+export function classKey(title: string | null | undefined): string {
+  return (title ?? "")
+    .toLowerCase()
+    .replace(/[®™]/g, "")
+    .replace(/\s+with\s+.+$/, "")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+}
+
+/**
+ * The list plus every class of the catalog it does not have yet. Never twice:
+ * a class already on the list (same class, or same name) is skipped, and
+ * classes that are one class under two names ("Chakradance" and "Chakradance
+ * with Petra Era") give one line — the plain name, the active one first.
+ */
+export function addCatalogChoices(
+  options: PrivateChoice[],
+  catalog: CatalogClass[],
+  language: "en" | "es" = "en",
+): PrivateChoice[] {
+  const haveIds = new Set(options.map((o) => o.classId).filter(Boolean) as string[]);
+  const haveKeys = new Set(options.map((o) => classKey(o.title)));
+  const rank = (c: CatalogClass, k: string) =>
+    [classKey(c.title) === k && !/\swith\s/i.test(c.title) ? 0 : 1, c.is_active === false ? 1 : 0, c.title.length];
+  const better = (a: number[], b: number[]) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+  const best = new Map<string, CatalogClass>();
+  for (const c of catalog) {
+    const k = classKey(c.title);
+    if (!k || haveIds.has(c.id) || haveKeys.has(k) || (c.title_es && haveKeys.has(classKey(c.title_es)))) continue;
+    const cur = best.get(k);
+    if (!cur || better(rank(c, k), rank(cur, k)) < 0) best.set(k, c);
+  }
+  // A class whose other name is already listed (by its id) is not added again.
+  for (const o of options) {
+    const c = catalog.find((x) => x.id === o.classId);
+    if (c) best.delete(classKey(c.title));
+  }
+  const added: PrivateChoice[] = [...best.values()].map((c) => ({
+    key: `k:${c.id}`,
+    title: (language === "es" && c.title_es?.trim()) || c.title.trim().replace(/\s+/g, " "),
+    classId: c.id,
+    teacherName: null,
+    teacherPhoto: null,
+    offering: null,
+  }));
+  return [...options, ...added].sort(
+    (a, b) => a.title.localeCompare(b.title) || (a.teacherName ?? "").localeCompare(b.teacherName ?? ""),
+  );
+}

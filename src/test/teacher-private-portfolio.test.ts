@@ -85,7 +85,8 @@ describe("the request", () => {
     expect(picker).toMatch(/return buildPrivateChoices\(offerings \?\? \[\], schedule, kind, people\);/);
     expect(picker).toMatch(/const raw = findChoice\(allOptions, preselect\);/);
     // Holis' list: the kinds of class, without the teacher (Evelina keeps hers), at the fixed price.
-    expect(picker).toMatch(/allOptions && !TEACHER_PANEL_ENABLED \? holisPrivateChoices\(allOptions\) : allOptions/);
+    expect(picker).toContain("const base = TEACHER_PANEL_ENABLED ? allOptions : holisPrivateChoices(allOptions);");
+    expect(picker).toContain("return addCatalogChoices(base, catalog ?? [], language === \"es\" ? \"es\" : \"en\");");
     expect(picker).toMatch(/studioPrice != null \? formatCRCWithUsd\(studioPrice \* USD_RATE\) : null/);
   });
 });
