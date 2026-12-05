@@ -7,7 +7,7 @@ import { SEO } from "@/components/SEO";
 import { Button } from "@/components/ui/button";
 import { RichText } from "@/components/ui/rich-text";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
-import { MapPin, ArrowRight } from "lucide-react";
+import { MapPin, ArrowRight, Clock } from "lucide-react";
 import { useSiteContent, useSiteSeo } from "@/hooks/useSiteContent";
 import { content as defaults, seo as seoDefaults } from "@/data/content";
 
@@ -219,7 +219,21 @@ const GyrotonicPage = () => {
             <div className="text-spa-cream/85 [&_p]:text-spa-cream/85 max-w-2xl mx-auto">
               <Para items={c.heroText} />
             </div>
-            <div className="mt-8 flex flex-col items-center gap-4">
+            {/* How long and how much, right before the button. */}
+            {(c.sessionDuration || c.sessionPrice) && (
+              <div className="mt-8 flex justify-center">
+                <p className="inline-flex flex-wrap items-center justify-center gap-x-4 gap-y-1 rounded-full border border-spa-cream/30 bg-spa-cream/10 px-6 py-2.5 font-body text-spa-cream backdrop-blur-sm">
+                  {c.sessionDuration && (
+                    <span className="inline-flex items-center gap-2 text-sm font-medium sm:text-base">
+                      <Clock className="h-4 w-4 shrink-0 text-spa-cream/80" aria-hidden /> {c.sessionDuration}
+                    </span>
+                  )}
+                  {c.sessionDuration && c.sessionPrice && <span aria-hidden className="h-4 w-px bg-spa-cream/40" />}
+                  {c.sessionPrice && <span className="font-heading text-lg font-semibold sm:text-xl">{c.sessionPrice}</span>}
+                </p>
+              </div>
+            )}
+            <div className="mt-6 flex flex-col items-center gap-4">
               <Button asChild variant="spa" size="xl" className="max-w-full whitespace-normal h-auto min-h-12 py-3 text-center leading-tight">
                 <Link to={c.bookLink}>{c.bookCta}</Link>
               </Button>

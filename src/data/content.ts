@@ -1218,6 +1218,9 @@ export const content = {
       "Through circular, flowing and three-dimensional movement, a private GYROTONIC® session offers an opportunity to explore your body in a completely different way.",
       "At Holis, sessions are offered one-on-one with Evelina Bolognini, founder of Holis Wellness Center.",
     ],
+    // Shown under the hero text, before the button (leave empty to hide).
+    sessionDuration: "70 min",
+    sessionPrice: "$85",
     bookCta: "Book a private session",
     bookLink: "/book?service=consultation&topic=Private%20GYROTONIC%20Session",
     aliveTitle: "Movement should feel alive.",
