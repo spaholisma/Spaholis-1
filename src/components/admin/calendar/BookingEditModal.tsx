@@ -12,7 +12,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { parseCharge, type CalendarBooking } from "./calendarUtils";
 import { normalizeLinkInput, sanitizeLinkLabel } from "../LinkifiedText";
-import { AccountingFields, CalledToggle, accountingMissing, mergeOptions, useAccountingSuggestions } from "./AccountingFields";
+import { AccountingFields, CalledToggle, accountingMissing, callChoice, mergeOptions, useAccountingSuggestions } from "./AccountingFields";
 import { FormSection, SubHeading, DurationChip } from "./FormParts";
 import { format, parseISO } from "date-fns";
 import { bodyZoneNames, bodyZoneExtraLabel } from "@/components/booking/BodyZoneSelector";
@@ -573,7 +573,7 @@ export function BookingEditModal({ booking, open, onOpenChange, onSaved, service
   ]);
   const detailsLine = join([
     [details.therapist.trim(), details.therapist.trim() && details.therapist2.trim()].filter(Boolean).join(" + "),
-    details.call_type === "on" ? "On Call" : details.call_type === "out" ? `Out Call${details.call_place.trim() ? ` (${details.call_place.trim()})` : ""}` : "",
+    callChoice(details) === "on" ? "On Call" : callChoice(details) === "out" ? `Out Call${details.call_place.trim() ? ` (${details.call_place.trim()})` : ""}` : "",
     details.booked_by.trim() && `Reservó ${details.booked_by.trim()}`,
     details.commission_to.trim() && `Comisiona ${details.commission_to.trim()}`,
     details.charge_amount.trim() && `Cobrar $${details.charge_amount.trim()}`,
@@ -921,6 +921,7 @@ export function BookingEditModal({ booking, open, onOpenChange, onSaved, service
                   hideTherapists
                   part="where"
                   offsitePlace={form.offsite_location}
+                  naWhere={form.room_id ? "on" : "out"}
                   missing={[]}
                 />
 
@@ -935,7 +936,7 @@ export function BookingEditModal({ booking, open, onOpenChange, onSaved, service
                     <Input id="bk-t2" value={details.therapist2} onChange={setDetail("therapist2")} placeholder="solo si son 2" list="bk-therapists" className="h-9 text-sm" />
                   </div>
                 </div>
-                {details.therapist.trim() && (
+                {details.therapist.trim() && callChoice(details) !== "na" && (
                   <div className="space-y-1.5">
                     <CalledToggle id="bk-called1" name={details.therapist} called={details.therapist_called} callType={details.call_type}
                       onChange={(v) => setDetails((d) => ({ ...d, therapist_called: v }))} />

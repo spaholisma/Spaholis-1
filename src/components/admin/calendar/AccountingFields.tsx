@@ -94,6 +94,17 @@ export interface AccountingFieldValues {
 export const ON_CALL_PCT = 40;
 export const OUT_CALL_PCT = 45;
 
+/**
+ * What the "On Call / Out Call" menu shows. N/A (the usual case) = nobody was
+ * called outside hours; On / Out Call = someone was, at the Spa / outside.
+ * (call_type itself only says WHERE — it gives Contabilidad its Lugar.)
+ */
+export type CallChoice = "na" | "on" | "out";
+export function callChoice(v: { call_type: string; therapist2: string; therapist_called: boolean; therapist2_called: boolean }): CallChoice {
+  const called = v.therapist_called || (!!v.therapist2.trim() && v.therapist2_called);
+  return called ? (v.call_type === "out" ? "out" : "on") : "na";
+}
+
 /** "On call · 40%" / "Out call · 45%" when called outside hours, else null (normal hours). */
 export function callPayLabel(called: boolean, callType: string): string | null {
   if (!called) return null;
@@ -128,7 +139,7 @@ export function CalledToggle({ id, name, called, callType, onChange }: {
  * line saying whether this goes to Contabilidad by itself.
  */
 export function AccountingFields({
-  values, onChange, suggestions, idPrefix, missing, offsitePlace, dense, hideTherapists, passNote, part,
+  values, onChange, suggestions, idPrefix, missing, offsitePlace, naWhere, dense, hideTherapists, passNote, part,
 }: {
   values: AccountingFieldValues;
   onChange: (key: keyof AccountingFieldValues, value: string | boolean) => void;
@@ -137,6 +148,8 @@ export function AccountingFields({
   missing: string[];
   /** The entry's off-site place, offered when Out call is picked. */
   offsitePlace?: string;
+  /** Where the room / location says the treatment is: N/A puts this back. */
+  naWhere?: CallType;
   dense?: boolean;
   /** The agenda shows Terapeuta / 2º terapeuta with their treatments instead. */
   hideTherapists?: boolean;
@@ -172,7 +185,7 @@ export function AccountingFields({
           <Input value={values.therapist2} onChange={(e) => onChange("therapist2", e.target.value)} placeholder="solo si son 2" list={`${idPrefix}-therapists`} className={h} />
         </div>
         </>)}
-        {!hideTherapists && values.therapist.trim() && (
+        {!hideTherapists && values.therapist.trim() && callChoice(values) !== "na" && (
           <div className="col-span-2 space-y-1.5">
             <CalledToggle id={`${idPrefix}-called1`} name={values.therapist} called={values.therapist_called} callType={values.call_type} onChange={(v) => onChange("therapist_called", v)} />
             {values.therapist2.trim() && (
@@ -180,34 +193,46 @@ export function AccountingFields({
             )}
           </div>
         )}
-        <div className={sp}>
-          <Label className="text-xs" htmlFor={`${idPrefix}-where`}>On Call / Out Call <span className="font-normal text-muted-foreground">— ¿dónde se hace?</span></Label>
+        {/* Full width: the choices are long, and on a phone half a row cut them. */}
+        <div className={`${sp} col-span-2`}>
+          <Label className="text-xs" htmlFor={`${idPrefix}-where`}>On Call / Out Call <span className="font-normal text-muted-foreground">— ¿se llamó fuera de horario?</span></Label>
           <select
             id={`${idPrefix}-where`}
-            value={values.call_type}
+            value={callChoice(values)}
             onChange={(e) => {
-              const v = e.target.value;
+              const v = e.target.value as CallChoice;
+              if (v === "na") {
+                // Nobody called: each therapist with her usual %; the place
+                // goes back to what the room / location says.
+                onChange("therapist_called", false);
+                onChange("therapist2_called", false);
+                if (naWhere !== undefined && values.call_type !== naWhere) onChange("call_type", naWhere);
+                return;
+              }
               onChange("call_type", v);
+              onChange("therapist_called", true);
+              onChange("therapist2_called", !!values.therapist2.trim());
               if (v === "out" && !values.call_place.trim() && offsitePlace?.trim()) onChange("call_place", offsitePlace.trim());
             }}
             className="h-9 w-full rounded-md border border-border bg-background px-3 text-sm"
           >
-            <option value="">— Elige —</option>
-            <option value="on">On Call · en el Spa</option>
-            <option value="out">Out Call · afuera</option>
+            <option value="na">N/A · no se hizo On Call ni Out Call</option>
+            <option value="on">On Call · fuera de horario, en el Spa</option>
+            <option value="out">Out Call · fuera de horario, afuera</option>
           </select>
         </div>
-        {values.call_type === "out" ? (
-          <div className={sp}>
+        {values.call_type === "out" && (
+          <div className={`${sp} col-span-2`}>
             <Label className="text-xs">Lugar</Label>
             <Input value={values.call_place} onChange={(e) => onChange("call_place", e.target.value)} placeholder="ej. Casa Fantastica" list={`${idPrefix}-locations`} className={h} />
           </div>
-        ) : <div />}
+        )}
       </div>
       <p className="rounded-md bg-muted/50 px-2.5 py-2 text-[11px] leading-relaxed text-muted-foreground">
+        <strong className="text-foreground">N/A</strong> = lo normal: no se llamó a nadie fuera de horario, cada terapeuta va con su % de siempre.{" "}
         <strong className="text-foreground">On Call</strong> = se llamó al terapeuta fuera de horario y hace el tratamiento aquí en el Spa (<strong className="text-foreground">{ON_CALL_PCT}%</strong>).{" "}
         <strong className="text-foreground">Out Call</strong> = fuera de horario y fuera del Spa (<strong className="text-foreground">{OUT_CALL_PCT}%</strong>).{" "}
-        Marca a cada terapeuta que se llamó fuera de horario; si no, va con su % de siempre.
+        Si son 2 terapeutas y solo se llamó a uno, desmarca al otro.
       </p>
       <datalist id={`${idPrefix}-therapists`}>{suggestions.therapist.map((v) => <option key={v} value={v} />)}</datalist>
       <datalist id={`${idPrefix}-locations`}>{suggestions.location.map((v) => <option key={v} value={v} />)}</datalist>
@@ -368,7 +393,7 @@ export function TherapistTreatments({
           <Label className="text-xs" htmlFor={`${idPrefix}-t1`}>Terapeuta</Label>
           <Input id={`${idPrefix}-t1`} value={therapist} onChange={(e) => onChange({ therapist: e.target.value })} placeholder="ej. Jenny" list={therapistList} className="h-9" />
         </div>
-        {therapist.trim() && (
+        {therapist.trim() && (therapistCalled || (!!therapist2.trim() && therapist2Called)) && (
           <CalledToggle id={`${idPrefix}-called1`} name={therapist} called={therapistCalled} callType={callType} onChange={(v) => onChange({ therapist_called: v })} />
         )}
         {line("first", 1, treatment, charge, (v) => onChange({ treatment_label: v }), (v) => onChange({ charge_amount: v }))}
@@ -387,7 +412,7 @@ export function TherapistTreatments({
           <Label className="text-xs" htmlFor={`${idPrefix}-t2`}>2º terapeuta <span className="text-muted-foreground">(parejas)</span></Label>
           <Input id={`${idPrefix}-t2`} value={therapist2} onChange={(e) => onChange({ therapist2: e.target.value })} placeholder="solo si son 2" list={therapistList} className="h-9" />
         </div>
-        {t2 && (
+        {t2 && (therapistCalled || therapist2Called) && (
           <CalledToggle id={`${idPrefix}-called2`} name={therapist2} called={therapist2Called} callType={callType} onChange={(v) => onChange({ therapist2_called: v })} />
         )}
         {t2 && his.map((x, i) =>

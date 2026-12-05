@@ -1,14 +1,14 @@
 import { describe, it, expect } from "vitest";
 import { useState } from "react";
 import { render, screen, fireEvent } from "@testing-library/react";
-import { TherapistTreatments, type ExtraTreatment } from "./AccountingFields";
+import { AccountingFields, EMPTY_SUGGESTIONS, TherapistTreatments, callChoice, type ExtraTreatment } from "./AccountingFields";
 
 // The block of the agenda form: Terapeuta and her treatments (up to 4), then
 // the 2º terapeuta and his own.
-function Harness({ t2 = "", where = "" }: { t2?: string; where?: string }) {
+function Harness({ t2 = "", where = "", called = [false, false] }: { t2?: string; where?: string; called?: [boolean, boolean] }) {
   const [f, setF] = useState({
     therapist: "Susana", therapist2: t2, treatment_label: "Holisynergie 90 min", charge_amount: "97",
-    extra_treatments: [] as ExtraTreatment[], therapist_called: false, therapist2_called: false,
+    extra_treatments: [] as ExtraTreatment[], therapist_called: called[0], therapist2_called: called[1],
   });
   return (
     <>
@@ -60,20 +60,72 @@ describe("Several treatments per therapist", () => {
     expect(screen.queryByRole("button", { name: /Agregar tratamiento de/ })).toBeNull();
   });
 
-  it("each therapist can be marked called outside hours: On call 40% at the Spa", () => {
+  it("N/A (nobody called): no 'called outside hours' ticks at all", () => {
     render(<Harness t2="Jenny" where="on" />);
-    expect(screen.getAllByText("Horario normal (su % de siempre)")).toHaveLength(2);
+    expect(screen.queryByLabelText(/Se llamó a/)).toBeNull();
+  });
+
+  it("On Call: each therapist ticked at 40%, one can be unticked", () => {
+    render(<Harness t2="Jenny" where="on" called={[true, true]} />);
+    expect(screen.getAllByText("On Call · 40%")).toHaveLength(2);
     fireEvent.click(screen.getByLabelText("Se llamó a Jenny fuera de horario"));
-    expect(JSON.parse(screen.getByTestId("called").textContent || "")).toEqual([false, true]);
-    expect(screen.getByText("On Call · 40%")).toBeTruthy();
-    expect(screen.getAllByText("Horario normal (su % de siempre)")).toHaveLength(1);
+    expect(JSON.parse(screen.getByTestId("called").textContent || "")).toEqual([true, false]);
+    expect(screen.getAllByText("On Call · 40%")).toHaveLength(1);
+    expect(screen.getByText("Horario normal (su % de siempre)")).toBeTruthy();
   });
 
   it("…and Out call 45% when the treatment is outside", () => {
-    render(<Harness where="out" />);
-    fireEvent.click(screen.getByLabelText("Se llamó a Susana fuera de horario"));
+    render(<Harness where="out" called={[true, false]} />);
     expect(screen.getByText("Out Call · 45%")).toBeTruthy();
     // No 2º terapeuta: no second switch.
     expect(screen.queryByLabelText(/Se llamó a Jenny/)).toBeNull();
+    // Unticking the only one called = N/A again: the tick goes away.
+    fireEvent.click(screen.getByLabelText("Se llamó a Susana fuera de horario"));
+    expect(screen.queryByLabelText(/Se llamó a/)).toBeNull();
+  });
+});
+
+// The "On Call / Out Call" menu: N/A is the usual case and the default.
+function MenuHarness({ where = "on", t2 = "" }: { where?: string; t2?: string }) {
+  const [v, setV] = useState({ therapist: "Jenny", therapist2: t2, call_type: where, call_place: "", therapist_called: false, therapist2_called: false });
+  return (
+    <>
+      <AccountingFields values={v} onChange={(k, x) => setV((o) => ({ ...o, [k]: x }))} suggestions={EMPTY_SUGGESTIONS}
+        idPrefix="m" hideTherapists part="where" missing={[]} offsitePlace="Villa Grace" naWhere={where as any} />
+      <output data-testid="v">{JSON.stringify(v)}</output>
+    </>
+  );
+}
+const menuState = () => JSON.parse(screen.getByTestId("v").textContent || "{}");
+
+describe("On Call / Out Call menu with N/A", () => {
+  it("starts at N/A when nobody was called (a room no longer means On Call)", () => {
+    render(<MenuHarness />);
+    const sel = screen.getByLabelText(/On Call \/ Out Call/) as HTMLSelectElement;
+    expect(sel.value).toBe("na");
+    expect([...sel.options].map((o) => o.value)).toEqual(["na", "on", "out"]);
+    expect(screen.getByText(/N\/A/, { selector: "strong" })).toBeTruthy();
+  });
+
+  it("On Call marks the therapists called; N/A clears it and keeps the place from the room", () => {
+    render(<MenuHarness t2="Ana" />);
+    const sel = screen.getByLabelText(/On Call \/ Out Call/) as HTMLSelectElement;
+    fireEvent.change(sel, { target: { value: "on" } });
+    expect(menuState()).toMatchObject({ call_type: "on", therapist_called: true, therapist2_called: true });
+    expect(sel.value).toBe("on");
+    fireEvent.change(sel, { target: { value: "out" } });
+    expect(menuState()).toMatchObject({ call_type: "out", call_place: "Villa Grace", therapist_called: true });
+    fireEvent.change(sel, { target: { value: "na" } });
+    expect(menuState()).toMatchObject({ call_type: "on", therapist_called: false, therapist2_called: false });
+    expect(sel.value).toBe("na");
+  });
+
+  it("callChoice reads it from who was called", () => {
+    const base = { call_type: "out", therapist2: "", therapist_called: false, therapist2_called: false };
+    expect(callChoice(base)).toBe("na");
+    expect(callChoice({ ...base, therapist_called: true })).toBe("out");
+    expect(callChoice({ ...base, call_type: "on", therapist_called: true })).toBe("on");
+    // A leftover tick on a 2º terapeuta who is not there does not count.
+    expect(callChoice({ ...base, therapist2_called: true })).toBe("na");
   });
 });

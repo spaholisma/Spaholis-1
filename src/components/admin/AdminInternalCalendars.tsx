@@ -2322,6 +2322,7 @@ export function AdminInternalCalendars({ restrictToTreatment = false, readOnly =
                   hideTherapists
                   part="where"
                   offsitePlace={form.location === OFFSITE ? form.offsite_location : ""}
+                  naWhere={calendarType !== "treatment" || !form.location ? undefined : form.location === OFFSITE ? "out" : "on"}
                   missing={[]}
                 />
                 <SubHeading icon={Sparkles}>Terapeutas y tratamientos</SubHeading>

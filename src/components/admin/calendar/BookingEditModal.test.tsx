@@ -61,7 +61,7 @@ describe("Edit Booking (website) window", () => {
     expect(screen.getByRole("button", { name: "On the calendar" }).getAttribute("aria-expanded")).toBe("true");
     expect(screen.getByRole("button", { name: "Where" }).getAttribute("aria-expanded")).toBe("false");
     await waitFor(() => expect(screen.getByText("Room 2")).toBeTruthy());
-    await waitFor(() => expect(screen.getByText("Jenny · On Call · Reservó WhatsApp · Comisiona Recepcion")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Jenny · Reservó WhatsApp · Comisiona Recepcion")).toBeTruthy());
     expect(screen.queryByDisplayValue("Jenny")).toBeNull();
     openPart("Detalles de la reserva");
     await waitFor(() => expect(screen.getByDisplayValue("Jenny")).toBeTruthy());
@@ -69,25 +69,31 @@ describe("Edit Booking (website) window", () => {
     expect(screen.getByDisplayValue("Recepcion")).toBeTruthy();
   });
 
-  it("in a room: On Call / Out Call starts at 'en el Spa', and Jenny can be marked On Call 40%", async () => {
+  it("in a room: starts at N/A (nobody called); On Call marks Jenny 40%", async () => {
     open();
     openPart("Detalles de la reserva");
     const where = await screen.findByLabelText(/On Call \/ Out Call/) as HTMLSelectElement;
-    await waitFor(() => expect(where.value).toBe("on"));
+    await waitFor(() => expect(screen.getByDisplayValue("Jenny")).toBeTruthy());
+    expect(where.value).toBe("na");
+    expect(screen.queryByLabelText("Se llamó a Jenny fuera de horario")).toBeNull();
     expect(screen.getByText(/Vacío = se usa/)).toBeTruthy();
     expect(screen.getByText("Pure Bliss 60 min")).toBeTruthy();
-    fireEvent.click(screen.getByLabelText("Se llamó a Jenny fuera de horario"));
+    fireEvent.change(where, { target: { value: "on" } });
     expect(screen.getByText("On Call · 40%")).toBeTruthy();
+    expect((screen.getByLabelText("Se llamó a Jenny fuera de horario") as HTMLInputElement).checked).toBe(true);
+    // Back to N/A: no longer called.
+    fireEvent.change(where, { target: { value: "na" } });
+    expect(screen.queryByText("On Call · 40%")).toBeNull();
   });
 
-  it("off-site: Out Call with the place copied", async () => {
+  it("off-site: N/A keeps the villa as the place; Out Call is 45%", async () => {
     open(booking({ room_id: null, offsite_location: "Villa Grace" }));
     openPart("Where");
     openPart("Detalles de la reserva");
     const where = await screen.findByLabelText(/On Call \/ Out Call/) as HTMLSelectElement;
-    await waitFor(() => expect(where.value).toBe("out"));
-    expect(screen.getAllByDisplayValue("Villa Grace").length).toBe(2);
-    fireEvent.click(screen.getByLabelText("Se llamó a Jenny fuera de horario"));
+    await waitFor(() => expect(screen.getAllByDisplayValue("Villa Grace").length).toBe(2));
+    expect(where.value).toBe("na");
+    fireEvent.change(where, { target: { value: "out" } });
     expect(screen.getByText("Out Call · 45%")).toBeTruthy();
   });
 
