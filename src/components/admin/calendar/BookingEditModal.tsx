@@ -211,6 +211,14 @@ export function BookingEditModal({ booking, open, onOpenChange, onSaved, service
   const [feeTouched, setFeeTouched] = useState(false);
   const [requestedAt, setRequestedAt] = useState<string>("");
   const [tab, setTab] = useState("details");
+  // Which sections the user opened / closed (else each one's default). A save
+  // error opens the section with the field to fix, so it is in sight.
+  const [openParts, setOpenParts] = useState<Record<string, boolean>>({});
+  const part = (name: string, byDefault: boolean) => ({
+    open: openParts[name] ?? byDefault,
+    onOpenChange: (v: boolean) => setOpenParts((o) => ({ ...o, [name]: v })),
+  });
+  const showPart = (name: string) => setOpenParts((o) => ({ ...o, [name]: true }));
   // Booking details, each in its own field (who booked, confirmed, commission,
   // link). Loaded here from the booking itself, whoever opened the modal; until
   // they are loaded, Save leaves them untouched.
@@ -258,6 +266,7 @@ export function BookingEditModal({ booking, open, onOpenChange, onSaved, service
     setFeeTouched(false);
     setRequestedAt("");
     setTab("details");
+    setOpenParts({});
     setDetails(emptyDetails);
     setDetailsLoaded(false);
     if (!booking) return;
@@ -395,10 +404,12 @@ export function BookingEditModal({ booking, open, onOpenChange, onSaved, service
     // category (e.g. a body wrap in a room with no shower).
     const chosenRoom = rooms.find((r) => r.id === form.room_id);
     if (chosenRoom && roomForbidden(chosenRoom)) {
+      showPart("where");
       toast.error(`${chosenRoom.name} can't host this service. Please pick another room.`);
       return;
     }
     if (form.booking_time && form.end_time && minutesBetween(form.booking_time, form.end_time) <= 0) {
+      showPart("when");
       toast.error("End time must be after the start time.");
       return;
     }
@@ -409,11 +420,13 @@ export function BookingEditModal({ booking, open, onOpenChange, onSaved, service
     }
     const charge = parseCharge(details.charge_amount);
     if (charge === undefined) {
+      showPart("details");
       toast.error("Cobrar: escribe solo el monto, por ejemplo 131 o 131.50");
       return;
     }
     const detailLink = details.link_url.trim() ? normalizeLinkInput(details.link_url) : null;
     if (details.link_url.trim() && !detailLink) {
+      showPart("details");
       toast.error("Link: escribe una dirección web válida (https://…)");
       return;
     }
@@ -537,6 +550,30 @@ export function BookingEditModal({ booking, open, onOpenChange, onSaved, service
   const whenLine = form.booking_date
     ? `${format(parseISO(form.booking_date), "EEE d MMM yyyy")}${form.booking_time ? ` · ${form.booking_time}–${form.end_time}` : ""}`
     : "";
+  // One line per closed section, so a closed part still says what is in it.
+  const join = (parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(" · ");
+  const calendarLine = join([
+    form.title.trim() || "Título automático",
+    groups.find((g) => g.id === form.group_id)?.name ?? "Color por estado",
+  ]);
+  const clientLine = join([form.guest_name.trim(), form.guest_phone.trim(), form.guest_email.trim()]);
+  const serviceLine = join([
+    service?.title || booking.service_title,
+    form.status,
+    form.total_price !== "" && `$${form.total_price}`,
+  ]);
+  const roomName = rooms.find((r) => r.id === form.room_id)?.name;
+  const whereLine = join([
+    form.room_id ? roomName : `Off-site${form.offsite_location.trim() ? ` — ${form.offsite_location.trim()}` : ""}`,
+    form.blocks_availability && "Bloquea el website",
+  ]);
+  const detailsLine = join([
+    [details.therapist.trim(), details.therapist.trim() && details.therapist2.trim()].filter(Boolean).join(" + "),
+    details.call_type === "on" ? "On Call" : details.call_type === "out" ? `Out Call${details.call_place.trim() ? ` (${details.call_place.trim()})` : ""}` : "",
+    details.booked_by.trim() && `Reservó ${details.booked_by.trim()}`,
+    details.commission_to.trim() && `Comisiona ${details.commission_to.trim()}`,
+    details.charge_amount.trim() && `Cobrar $${details.charge_amount.trim()}`,
+  ]);
   const setRoom = (v: string) => {
     update("room_id", v);
     // The room says where the treatment is (Contabilidad): a room = en el Spa,
@@ -572,7 +609,40 @@ export function BookingEditModal({ booking, open, onOpenChange, onSaved, service
 
             <TabsContent value="details" className="mt-4">
               <fieldset disabled={readOnly} className="space-y-4 min-w-0 border-0 p-0 m-0">
-              <FormSection icon={UserRound} title="Client">
+              {/* Order: what it looks like on the calendar first, then who, what,
+                  when and where; the long parts (Detalles, card, notes) start
+                  closed with a one-line summary so the window stays short.
+                  View-only: everything open (the fieldset disables the toggles). */}
+              <FormSection icon={Palette} title="On the calendar" summary={calendarLine}>
+                <div className="space-y-1.5">
+                  <Label className="text-xs">Title <span className="text-muted-foreground">(optional — shown on the calendar)</span></Label>
+                  <Input
+                    value={form.title}
+                    onChange={(e) => update("title", e.target.value)}
+                    placeholder={booking?.guest_name && booking?.service_title ? `${booking.guest_name} — ${booking.service_title}` : "Custom calendar label"}
+                    className="h-9 text-sm"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs">Sub-calendar <span className="text-muted-foreground">(sets the color on the calendar)</span></Label>
+                  <Select value={form.group_id || "none"} onValueChange={(v) => update("group_id", v === "none" ? "" : v)}>
+                    <SelectTrigger className="h-9 text-sm"><SelectValue placeholder="Color by status" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">Default (color by status)</SelectItem>
+                      {groups.map((g) => (
+                        <SelectItem key={g.id} value={g.id}>
+                          <span className="inline-flex items-center gap-2">
+                            <span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ backgroundColor: g.color }} />
+                            {g.name}
+                          </span>
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </FormSection>
+
+              <FormSection icon={UserRound} title="Client" summary={clientLine}>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-1.5">
                     <Label className="text-xs">Name</Label>
@@ -589,7 +659,7 @@ export function BookingEditModal({ booking, open, onOpenChange, onSaved, service
                 </div>
               </FormSection>
 
-              <FormSection icon={Sparkles} title="Service">
+              <FormSection icon={Sparkles} title="Service" summary={serviceLine}>
                 <div className="space-y-1.5">
                   <Label className="text-xs">Service</Label>
                   <Select value={form.service_id} onValueChange={(v) => update("service_id", v)} disabled={!canEditAll}>
@@ -706,7 +776,7 @@ export function BookingEditModal({ booking, open, onOpenChange, onSaved, service
                 );
               })()}
 
-              <FormSection icon={Clock} title="When">
+              <FormSection icon={Clock} title="When" summary={whenLine} {...part("when", true)}>
                 <div className="space-y-1.5">
                   <Label className="text-xs">Date</Label>
                   <Input type="date" value={form.booking_date} onChange={(e) => update("booking_date", e.target.value)} className="h-9 text-sm" />
@@ -740,7 +810,7 @@ export function BookingEditModal({ booking, open, onOpenChange, onSaved, service
                 )}
               </FormSection>
 
-              <FormSection icon={MapPin} title="Where">
+              <FormSection icon={MapPin} title="Where" summary={whereLine} {...part("where", readOnly)}>
                 <div className="space-y-1.5">
                   <Label className="text-xs">Room</Label>
                   <Select value={form.room_id || "none"} onValueChange={(v) => setRoom(v === "none" ? "" : v)} disabled={!canEditAll}>
@@ -793,7 +863,7 @@ export function BookingEditModal({ booking, open, onOpenChange, onSaved, service
                 </label>
               </FormSection>
 
-              <FormSection icon={ClipboardList} title="Detalles de la reserva" hint="Cada dato en su campo. Lo de aquí pasa solo a Contabilidad.">
+              <FormSection icon={ClipboardList} title="Detalles de la reserva" hint="Cada dato en su campo. Lo de aquí pasa solo a Contabilidad." summary={detailsLine} {...part("details", readOnly)}>
                 <SubHeading icon={UserRound}>Cliente y reserva</SubHeading>
                 <p className="text-[11px] text-muted-foreground">
                   Cliente en Contabilidad: <strong className="text-foreground">{form.guest_name.trim() || "— (escribe el nombre arriba)"}</strong>
@@ -914,7 +984,7 @@ export function BookingEditModal({ booking, open, onOpenChange, onSaved, service
               </FormSection>
 
               {card && (
-                <FormSection icon={CreditCard} title="Card on file">
+                <FormSection icon={CreditCard} title="Card on file" summary={`${card.card_brand ?? "Card"} •••• ${card.card_last4 ?? "----"} · exp ${card.card_expiry}`} defaultOpen={readOnly}>
                   <p className="text-sm font-mono text-foreground">
                     {revealed
                       ? revealed.replace(/(.{4})/g, "$1 ").trim()
@@ -940,36 +1010,7 @@ export function BookingEditModal({ booking, open, onOpenChange, onSaved, service
                 </FormSection>
               )}
 
-              <FormSection icon={Palette} title="On the calendar">
-                <div className="space-y-1.5">
-                  <Label className="text-xs">Title <span className="text-muted-foreground">(optional — shown on the calendar)</span></Label>
-                  <Input
-                    value={form.title}
-                    onChange={(e) => update("title", e.target.value)}
-                    placeholder={booking?.guest_name && booking?.service_title ? `${booking.guest_name} — ${booking.service_title}` : "Custom calendar label"}
-                    className="h-9 text-sm"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label className="text-xs">Sub-calendar <span className="text-muted-foreground">(sets the color on the calendar)</span></Label>
-                  <Select value={form.group_id || "none"} onValueChange={(v) => update("group_id", v === "none" ? "" : v)}>
-                    <SelectTrigger className="h-9 text-sm"><SelectValue placeholder="Color by status" /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="none">Default (color by status)</SelectItem>
-                      {groups.map((g) => (
-                        <SelectItem key={g.id} value={g.id}>
-                          <span className="inline-flex items-center gap-2">
-                            <span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ backgroundColor: g.color }} />
-                            {g.name}
-                          </span>
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </FormSection>
-
-              <FormSection icon={StickyNote} title="Notes" hint="Internal — the client never sees them.">
+              <FormSection icon={StickyNote} title="Notes" hint="Internal — the client never sees them." summary={form.notes.trim().split("\n")[0]} defaultOpen={readOnly}>
                 <Textarea
                   value={form.notes}
                   onChange={(e) => update("notes", e.target.value)}

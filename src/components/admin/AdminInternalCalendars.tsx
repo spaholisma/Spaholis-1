@@ -7,7 +7,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Card } from "@/components/ui/card";
-import { ChevronDown, ChevronLeft, ChevronRight, Plus, Pencil, Trash2, Copy, Link2 as LinkIcon, CalendarDays, Clock, MapPin, ClipboardList, Mail, StickyNote, UserRound, Sparkles, type LucideIcon } from "lucide-react";
+import { ChevronLeft, ChevronRight, Plus, Pencil, Trash2, Copy, Link2 as LinkIcon, CalendarDays, Clock, MapPin, ClipboardList, Mail, StickyNote, UserRound, Sparkles } from "lucide-react";
 import { format, startOfMonth, endOfMonth, eachDayOfInterval, getDay, addMonths, subMonths, addDays, startOfWeek, endOfWeek, isSameMonth, isSameDay, parseISO, differenceInCalendarDays } from "date-fns";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
@@ -25,7 +25,7 @@ import { LinkifiedText, extractLinks, renameLinkInText, prettyUrl, normalizeLink
 import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
 import { CalendarSearch } from "./calendar/CalendarSearch";
-import { FormSection, SectionIcon, SubHeading, formatDuration, DurationChip } from "./calendar/FormParts";
+import { FormSection, SubHeading, formatDuration, DurationChip } from "./calendar/FormParts";
 
 type CalendarType = "treatment" | "retreat" | "class";
 
@@ -344,27 +344,16 @@ export function entrySummaryWhen(f: { entry_date: string; end_date: string; is_a
   return `${days} · ${f.start_time}–${toHHMM(toMinutes(f.start_time) + f.duration_minutes)} (${formatDuration(f.duration_minutes)})`;
 }
 
-function FoldSection({
-  title, summary, open, onToggle, icon, children,
-}: { title: string; summary?: string; open: boolean; onToggle: () => void; icon?: LucideIcon; children: React.ReactNode }) {
-  return (
-    <div className={cn("rounded-xl border bg-card shadow-sm transition-colors", open ? "border-primary/30" : "border-border/70")}>
-      <button
-        type="button"
-        onClick={onToggle}
-        aria-expanded={open}
-        className="flex w-full items-center gap-3 p-4 text-left"
-      >
-        {icon && <SectionIcon icon={icon} />}
-        <span className="min-w-0 flex-1">
-          <span className="block text-sm font-semibold">{title}</span>
-          {!open && <span className="block truncate text-xs text-muted-foreground">{summary || "Vacío — toca para abrir"}</span>}
-        </span>
-        <ChevronDown className={cn("h-4 w-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} />
-      </button>
-      {open && <div className="space-y-3 px-4 pb-4">{children}</div>}
-    </div>
-  );
+/** Where an entry happens, in one line (the closed "Where" box). */
+export function entryWhereLine(
+  f: { location: string; offsite_location: string; blocks_availability: boolean },
+  rooms: { id: string; name: string }[],
+  offsite: string,
+): string {
+  const where = f.location === offsite
+    ? `Off-site${f.offsite_location.trim() ? ` — ${f.offsite_location.trim()}` : ""}`
+    : rooms.find((r) => r.id === f.location)?.name ?? "Not specified";
+  return f.blocks_availability ? `${where} · Bloquea el website` : where;
 }
 
 /** What the Client notifications box will send, in one line. */
@@ -465,6 +454,14 @@ export function AdminInternalCalendars({ restrictToTreatment = false, readOnly =
   /** Same, for a website booking opened from the day view: closing it goes
    *  back to that day's agenda, not out to the whole calendar. */
   const [bookingReturnDay, setBookingReturnDay] = useState<Date | null>(null);
+  /** Entry form sections the user opened / closed (else each one's default);
+   *  a save error opens the section holding the field to fix. */
+  const [entryParts, setEntryParts] = useState<Record<string, boolean>>({});
+  const entryPart = (name: string, byDefault: boolean) => ({
+    open: entryParts[name] ?? byDefault,
+    onOpenChange: (v: boolean) => setEntryParts((o) => ({ ...o, [name]: v })),
+  });
+  const showEntryPart = (name: string) => setEntryParts((o) => ({ ...o, [name]: true }));
   /** When editing an occurrence: change just it, or the whole series. */
   const [editScope, setEditScope] = useState<"one" | "following" | "series">("one");
   const [deleteTarget, setDeleteTarget] = useState<CalendarEntry | null>(null);
@@ -835,6 +832,7 @@ export function AdminInternalCalendars({ restrictToTreatment = false, readOnly =
     setReminderCustom(false);
     setDetailsOpen(false);
     setNotifyOpen(false);
+    setEntryParts({});
     setModalOpen(true);
   };
 
@@ -882,6 +880,7 @@ export function AdminInternalCalendars({ restrictToTreatment = false, readOnly =
     setReminderCustom(false);
     setDetailsOpen(false);
     setNotifyOpen(false);
+    setEntryParts({});
     setModalOpen(true);
   };
 
@@ -901,8 +900,9 @@ export function AdminInternalCalendars({ restrictToTreatment = false, readOnly =
 
   const handleSave = async () => {
     if (readOnly) return;
-    if (!form.title.trim()) { toast.error("Title is required"); return; }
+    if (!form.title.trim()) { showEntryPart("appointment"); toast.error("Title is required"); return; }
     if (form.end_date && form.end_date < form.entry_date) {
+      showEntryPart("when");
       toast.error("The end date can't be before the start date");
       return;
     }
@@ -1820,8 +1820,16 @@ export function AdminInternalCalendars({ restrictToTreatment = false, readOnly =
               <span>{entrySummaryWhen(form)}</span>
             </p>
           </DialogHeader>
-          <div className="space-y-4 px-5 py-4">
-            <FormSection icon={CalendarDays} title="Appointment">
+          {/* Order: how it shows on the calendar, when, where, then the long
+              optional parts. Every box opens / closes; closed ones keep a
+              one-line summary. Keyed per entry so each one opens fresh. */}
+          <div key={editingEntry?.id ?? "new"} className="space-y-4 px-5 py-4">
+            <FormSection
+              icon={CalendarDays}
+              title="Appointment"
+              {...entryPart("appointment", true)}
+              summary={`${form.title.trim() || "Sin título"} · ${groups.find((g) => g.id === form.group_id)?.name ?? `Default — ${TYPE_LABELS[calendarType]}`}`}
+            >
               <div className="space-y-1.5">
                 <Label>Title</Label>
                 <Input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="e.g. Deep Tissue Massage" />
@@ -1836,7 +1844,7 @@ export function AdminInternalCalendars({ restrictToTreatment = false, readOnly =
                   <select
                     value={form.group_id}
                     onChange={(e) => setForm({ ...form, group_id: e.target.value })}
-                    className="flex-1 rounded-md border border-border bg-background px-3 py-2 text-sm"
+                    className="min-w-0 flex-1 rounded-md border border-border bg-background px-3 py-2 text-sm"
                   >
                     <option value="">Default — {TYPE_LABELS[calendarType]}</option>
                     {groups.map((g) => (
@@ -1854,21 +1862,26 @@ export function AdminInternalCalendars({ restrictToTreatment = false, readOnly =
                   <div className="rounded-md border border-border bg-muted/40 p-2 space-y-2">
                     <Label>Terapeutas on-site</Label>
                     {form.therapist_shifts.map((sh, i) => (
-                      <div key={i} className="flex items-center gap-1.5">
+                      // Phone: the name on its own line, the hours under it (side by side
+                      // the name box was squeezed to a sliver). Wider screens: one row.
+                      <div key={i} className="flex flex-col gap-1.5 rounded-md border border-border/60 bg-background/70 p-1.5 sm:flex-row sm:items-center sm:border-0 sm:bg-transparent sm:p-0">
                         <Input
                           value={sh.name}
                           placeholder="Nombre"
-                          className="flex-1 min-w-0 h-8 text-sm"
+                          aria-label={`Terapeuta ${i + 1}`}
+                          className="h-9 min-w-0 text-sm sm:h-8 sm:flex-1"
                           onChange={(e) => {
                             const next = [...form.therapist_shifts];
                             next[i] = { ...next[i], name: e.target.value };
                             setForm({ ...form, therapist_shifts: next });
                           }}
                         />
+                        <div className="flex items-center gap-1.5">
                         <Input
                           type="time"
                           value={sh.start}
-                          className="w-[6.5rem] h-8 text-sm"
+                          aria-label="Desde"
+                          className="h-9 min-w-0 flex-1 text-sm sm:h-8 sm:w-[6.5rem] sm:flex-none"
                           onChange={(e) => {
                             const next = [...form.therapist_shifts];
                             next[i] = { ...next[i], start: e.target.value };
@@ -1879,7 +1892,8 @@ export function AdminInternalCalendars({ restrictToTreatment = false, readOnly =
                         <Input
                           type="time"
                           value={sh.end}
-                          className="w-[6.5rem] h-8 text-sm"
+                          aria-label="Hasta"
+                          className="h-9 min-w-0 flex-1 text-sm sm:h-8 sm:w-[6.5rem] sm:flex-none"
                           onChange={(e) => {
                             const next = [...form.therapist_shifts];
                             next[i] = { ...next[i], end: e.target.value };
@@ -1890,11 +1904,13 @@ export function AdminInternalCalendars({ restrictToTreatment = false, readOnly =
                           type="button"
                           variant="ghost"
                           size="sm"
-                          className="h-8 w-8 p-0 shrink-0 text-muted-foreground"
+                          className="h-9 w-9 p-0 shrink-0 text-muted-foreground sm:h-8 sm:w-8"
+                          aria-label="Quitar terapeuta"
                           onClick={() => setForm({ ...form, therapist_shifts: form.therapist_shifts.filter((_, j) => j !== i) })}
                         >
                           ✕
                         </Button>
+                        </div>
                       </div>
                     ))}
                     <Button
@@ -1983,7 +1999,7 @@ export function AdminInternalCalendars({ restrictToTreatment = false, readOnly =
 
             </FormSection>
 
-            <FormSection icon={Clock} title="When" aside={<label className="flex items-center gap-2 cursor-pointer text-xs font-medium text-muted-foreground">
+            <FormSection icon={Clock} title="When" summary={entrySummaryWhen(form)} {...entryPart("when", true)} aside={<label className="flex items-center gap-2 cursor-pointer text-xs font-medium text-muted-foreground">
                     All day
                     <Switch checked={form.is_all_day} onCheckedChange={(v) => setForm({ ...form, is_all_day: v === true })} aria-label="All day" />
                   </label>
@@ -2046,7 +2062,8 @@ export function AdminInternalCalendars({ restrictToTreatment = false, readOnly =
               {!editingEntry?.series_id && (
                 <div className="space-y-1.5">
                   <Label>Repeats</Label>
-                  <div className="flex items-center gap-2">
+                  {/* Phone: "until <date>" drops under the select instead of squeezing it. */}
+                  <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
                     <select
                       value={form.recurrence}
                       onChange={(e) => {
@@ -2061,7 +2078,7 @@ export function AdminInternalCalendars({ restrictToTreatment = false, readOnly =
                               : form.recurrence_until,
                         });
                       }}
-                      className="flex-1 rounded-md border border-border bg-background px-3 py-2 text-sm"
+                      className="min-w-0 flex-1 basis-full rounded-md border border-border bg-background px-3 py-2 text-sm sm:basis-auto"
                     >
                       {(Object.keys(RECURRENCE_LABELS) as Recurrence[]).map((r) => (
                         <option key={r} value={r}>
@@ -2078,6 +2095,7 @@ export function AdminInternalCalendars({ restrictToTreatment = false, readOnly =
                         <span className="text-sm text-muted-foreground shrink-0">until</span>
                         <Input
                           type="date"
+                          className="min-w-0 flex-1 sm:w-auto sm:flex-none"
                           min={form.entry_date}
                           value={form.recurrence_until}
                           onChange={(e) => setForm({ ...form, recurrence_until: e.target.value })}
@@ -2178,7 +2196,7 @@ export function AdminInternalCalendars({ restrictToTreatment = false, readOnly =
 
             </FormSection>
 
-            <FormSection icon={MapPin} title="Where">
+            <FormSection icon={MapPin} title="Where" summary={entryWhereLine(form, rooms, OFFSITE)} {...entryPart("where", !editingEntry)}>
               <div className="space-y-1.5">
                 <Label>Location</Label>
                 <select
@@ -2244,12 +2262,12 @@ export function AdminInternalCalendars({ restrictToTreatment = false, readOnly =
             </FormSection>
 
             {!form.is_all_day && (
-              <FoldSection
+              <FormSection
                 title="Detalles de la reserva"
                 icon={ClipboardList}
                 summary={bookingDetailsLine({ client_name: form.client_name, treatment_label: form.treatment_label, therapist: form.therapist, therapist2: form.therapist2, charge_amount: parseCharge(form.charge_amount) ?? null, extra_treatments: form.therapist2.trim() ? form.extra_treatments : form.extra_treatments.filter((x) => x.t === 1), booked_by: form.booked_by, confirmed_by: form.confirmed_by, commission_to: form.commission_to })}
                 open={detailsOpen}
-                onToggle={() => setDetailsOpen((o) => !o)}
+                onOpenChange={setDetailsOpen}
               >
                 <p className="text-xs text-muted-foreground">Cada dato en su campo, en vez de escribirlo en las notas. Todos son opcionales.</p>
                 <SubHeading icon={UserRound}>Cliente y reserva</SubHeading>
@@ -2383,17 +2401,17 @@ export function AdminInternalCalendars({ restrictToTreatment = false, readOnly =
                 <datalist id="cal-confirmed-by">{usedValues(entries, "confirmed_by").map((v) => <option key={v} value={v} />)}</datalist>
                 <datalist id="cal-commission">{mergeOptions(accSuggest.hotel, usedValues(entries, "commission_to")).map((v) => <option key={v} value={v} />)}</datalist>
                 <datalist id="cal-link-labels">{usedValues(entries, "link_label").map((v) => <option key={v} value={v} />)}</datalist>
-              </FoldSection>
+              </FormSection>
             )}
 
 
             {!form.is_all_day && (
-              <FoldSection
+              <FormSection
                 title="Client notifications"
                 icon={Mail}
                 summary={notificationsLine(form)}
                 open={notifyOpen}
-                onToggle={() => setNotifyOpen((o) => !o)}
+                onOpenChange={setNotifyOpen}
               >
                 <div className="space-y-1">
                   <Label className="text-xs">Client email</Label>
@@ -2432,11 +2450,11 @@ export function AdminInternalCalendars({ restrictToTreatment = false, readOnly =
                   Emails go to the client's address (needs a valid email). Edit the wording in{" "}
                   <strong>Client Emails → Appointment reminders &amp; reviews</strong>. The review sends ~5&nbsp;min after the appointment ends.
                 </p>
-              </FoldSection>
+              </FormSection>
             )}
 
 
-            <FormSection icon={StickyNote} title="Notes" hint="Internal — the client never sees them.">
+            <FormSection icon={StickyNote} title="Notes" hint="Internal — the client never sees them." summary={form.notes.trim().split("\n")[0]} {...entryPart("notes", false)}>
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
                   <Label className="text-xs text-muted-foreground">Optional</Label>
@@ -2518,29 +2536,27 @@ export function AdminInternalCalendars({ restrictToTreatment = false, readOnly =
             </FormSection>
           </div>
           <div className="sticky bottom-0 z-10 border-t border-border bg-background px-5 py-3">
-            {/* Save/Update + Cancel come FIRST and sit full-width on a phone so
-                they're always reachable; Delete/Duplicate wrap below. On desktop
-                the row flips back to the usual left-aligned Delete/Duplicate with
-                Cancel/Save pushed to the right. */}
-            <div className="flex flex-col-reverse sm:flex-row sm:items-center gap-2">
+            {/* Phone: two per row (Delete · Duplicate, then Cancel · Save), so the
+                bar stays short and Save sits under the thumb. Desktop: one row,
+                Delete/Duplicate left, Cancel/Save pushed to the right. */}
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
               {editingEntry && (
                 <>
                   <Button
                     variant="destructive"
-                    className="flex-1 sm:flex-none"
                     disabled={saving}
                     title="Move to the 30-day trash"
                     onClick={async () => { const e = editingEntry; closeEntryModal(); await handleDelete(e); }}
                   >
                     <Trash2 className="h-4 w-4 mr-1.5" /> Delete
                   </Button>
-                  <Button variant="ghost" className="flex-1 sm:flex-none" onClick={duplicateEntry} disabled={saving} title="Copy this entry into a new one">
+                  <Button variant="ghost" onClick={duplicateEntry} disabled={saving} title="Copy this entry into a new one">
                     <Copy className="h-4 w-4 mr-1.5" /> Duplicate
                   </Button>
                 </>
               )}
-              <Button variant="outline" className="flex-1 sm:flex-none sm:ml-auto" onClick={closeEntryModal}>Cancel</Button>
-              <Button className="flex-1 sm:flex-none" onClick={handleSave} disabled={saving}>{saving ? "Saving..." : editingEntry ? "Update" : "Create"}</Button>
+              <Button variant="outline" className="sm:ml-auto" onClick={closeEntryModal}>Cancel</Button>
+              <Button onClick={handleSave} disabled={saving}>{saving ? "Saving..." : editingEntry ? "Update" : "Create"}</Button>
             </div>
           </div>
         </DialogContent>

@@ -45,16 +45,25 @@ beforeEach(() => { bookingRow = row(); });
 
 const open = (b = booking()) =>
   render(<BookingEditModal booking={b as any} open onOpenChange={() => {}} onSaved={() => {}} services={services} />);
+/** Opens a closed section by tapping its title. */
+const openPart = (title: string) => fireEvent.click(screen.getByRole("button", { name: title }));
 
 describe("Edit Booking (website) window", () => {
   it("shows the booking at the top and each part in its section", async () => {
     open();
     expect(screen.getByText("Website")).toBeTruthy();
     expect(screen.getAllByText("Norbert").length).toBeGreaterThan(0);
-    for (const s of ["Client", "Service", "When", "Where", "Detalles de la reserva", "On the calendar", "Notes"]) {
-      expect(screen.getByRole("heading", { name: s })).toBeTruthy();
-    }
+    // On the calendar first, then who, what, when, where, and the long parts.
+    const order = ["On the calendar", "Client", "Service", "When", "Where", "Detalles de la reserva", "Notes"];
+    expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(order);
     expect(screen.getByText("1 h")).toBeTruthy();
+    // The long parts start closed, each with a one-line summary.
+    expect(screen.getByRole("button", { name: "On the calendar" }).getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByRole("button", { name: "Where" }).getAttribute("aria-expanded")).toBe("false");
+    await waitFor(() => expect(screen.getByText("Room 2")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Jenny · On Call · Reservó WhatsApp · Comisiona Recepcion")).toBeTruthy());
+    expect(screen.queryByDisplayValue("Jenny")).toBeNull();
+    openPart("Detalles de la reserva");
     await waitFor(() => expect(screen.getByDisplayValue("Jenny")).toBeTruthy());
     expect(screen.getByDisplayValue("WhatsApp")).toBeTruthy();
     expect(screen.getByDisplayValue("Recepcion")).toBeTruthy();
@@ -62,6 +71,7 @@ describe("Edit Booking (website) window", () => {
 
   it("in a room: On Call / Out Call starts at 'en el Spa', and Jenny can be marked On Call 40%", async () => {
     open();
+    openPart("Detalles de la reserva");
     const where = await screen.findByLabelText(/On Call \/ Out Call/) as HTMLSelectElement;
     await waitFor(() => expect(where.value).toBe("on"));
     expect(screen.getByText(/Vacío = se usa/)).toBeTruthy();
@@ -72,6 +82,8 @@ describe("Edit Booking (website) window", () => {
 
   it("off-site: Out Call with the place copied", async () => {
     open(booking({ room_id: null, offsite_location: "Villa Grace" }));
+    openPart("Where");
+    openPart("Detalles de la reserva");
     const where = await screen.findByLabelText(/On Call \/ Out Call/) as HTMLSelectElement;
     await waitFor(() => expect(where.value).toBe("out"));
     expect(screen.getAllByDisplayValue("Villa Grace").length).toBe(2);
@@ -82,9 +94,28 @@ describe("Edit Booking (website) window", () => {
   it("keeps what was saved before", async () => {
     bookingRow = row({ call_type: "out", call_place: "Casa Fantastica", therapist_called: true });
     open();
+    openPart("Detalles de la reserva");
     const where = await screen.findByLabelText(/On Call \/ Out Call/) as HTMLSelectElement;
     await waitFor(() => expect(where.value).toBe("out"));
     expect(screen.getByDisplayValue("Casa Fantastica")).toBeTruthy();
     expect(screen.getByText("Out Call · 45%")).toBeTruthy();
+  });
+});
+
+describe("Edit Booking: every section opens and closes", () => {
+  it("closing a section hides its fields and shows its summary instead", async () => {
+    open();
+    expect(screen.getByDisplayValue("Norbert")).toBeTruthy();
+    openPart("Client");
+    expect(screen.queryByDisplayValue("Norbert")).toBeNull();
+    expect(screen.getByText("Norbert · +506 8888 8888 · n@example.com")).toBeTruthy();
+    openPart("Client");
+    expect(screen.getByDisplayValue("Norbert")).toBeTruthy();
+  });
+
+  it("an empty closed section says so", () => {
+    open();
+    // Notes is empty and starts closed.
+    expect(screen.getAllByText("Vacío — toca para abrir").length).toBeGreaterThan(0);
   });
 });

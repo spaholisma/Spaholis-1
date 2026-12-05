@@ -55,8 +55,16 @@ describe("Calendar entry: booking details in their own fields", () => {
 
   it("both boxes open and close, start closed, and show a summary while closed", () => {
     const ui = read("src/components/admin/AdminInternalCalendars.tsx");
-    expect(ui).toMatch(/<FoldSection\s+title="Detalles de la reserva"[\s\S]*?open=\{detailsOpen\}/);
-    expect(ui).toMatch(/<FoldSection\s+title="Client notifications"[\s\S]*?open=\{notifyOpen\}/);
+    expect(ui).toMatch(/<FormSection\s+title="Detalles de la reserva"[\s\S]*?open=\{detailsOpen\}/);
+    expect(ui).toMatch(/<FormSection\s+title="Client notifications"[\s\S]*?open=\{notifyOpen\}/);
+    expect(ui).not.toContain("FoldSection");
+    // Every other box opens and closes too; a save error opens the box to fix.
+    expect(ui).toContain('{...entryPart("appointment", true)}');
+    expect(ui).toContain('{...entryPart("when", true)}');
+    expect(ui).toContain('{...entryPart("where", !editingEntry)}');
+    expect(ui).toContain('{...entryPart("notes", false)}');
+    expect(ui).toContain('showEntryPart("appointment"); toast.error("Title is required")');
+    expect(ui.match(/setNotifyOpen\(false\);\n\s*setEntryParts\(\{\}\);/g)).toHaveLength(2);
     // Every way the form opens (new / edit) starts them closed.
     expect(ui.match(/setDetailsOpen\(false\);\n\s*setNotifyOpen\(false\);/g)).toHaveLength(2);
     // A wrong Cobrar or link opens the box, so the field is in sight.

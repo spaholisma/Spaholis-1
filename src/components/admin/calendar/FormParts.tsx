@@ -1,4 +1,5 @@
-import type { LucideIcon } from "lucide-react";
+import { useState } from "react";
+import { ChevronDown, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 // The pieces both appointment windows share (Edit Entry for the ones made by
@@ -14,21 +15,48 @@ export function SectionIcon({ icon: Icon }: { icon: LucideIcon }) {
   );
 }
 
-/** One part of the form: icon, title, and its fields in a card. */
+/** Shown under a closed section's title when it has nothing in it yet. */
+export const EMPTY_SECTION_SUMMARY = "Vacío — toca para abrir";
+
+/**
+ * One part of the form: icon, title, and its fields in a card. Every part can
+ * be closed (tap its header) so the window stays short; a closed part shows a
+ * one-line summary of what is in it, so nothing is hidden. `open`/`onOpenChange`
+ * control it from outside; otherwise it starts as `defaultOpen`.
+ */
 export function FormSection({
-  icon, title, hint, aside, children, className,
-}: { icon: LucideIcon; title: string; hint?: string; aside?: React.ReactNode; children: React.ReactNode; className?: string }) {
+  icon, title, hint, aside, children, className, summary, defaultOpen = true, open: openProp, onOpenChange,
+}: {
+  icon: LucideIcon; title: string; hint?: string; aside?: React.ReactNode; children: React.ReactNode; className?: string;
+  summary?: string; defaultOpen?: boolean; open?: boolean; onOpenChange?: (open: boolean) => void;
+}) {
+  const [openState, setOpenState] = useState(defaultOpen);
+  const open = openProp ?? openState;
+  const toggle = () => { setOpenState(!open); onOpenChange?.(!open); };
   return (
-    <section className={cn("space-y-3 rounded-xl border border-border/70 bg-card p-4 shadow-sm", className)}>
-      <div className="flex items-center gap-3">
+    <section className={cn("rounded-xl border bg-card shadow-sm transition-colors", open ? "border-border/70" : "border-border/50 bg-card/70", className)}>
+      {/* The whole header opens / closes the part; the button is stretched over it. */}
+      <div className="relative flex items-center gap-3 p-4">
         <SectionIcon icon={icon} />
         <div className="min-w-0 flex-1">
-          <h3 className="text-sm font-semibold leading-tight">{title}</h3>
-          {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+          <h3 className="text-sm font-semibold leading-tight">
+            <button
+              type="button"
+              onClick={toggle}
+              aria-expanded={open}
+              className="text-left after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
+            >
+              {title}
+            </button>
+          </h3>
+          {open
+            ? hint && <p className="text-xs text-muted-foreground">{hint}</p>
+            : <p className="truncate text-xs text-muted-foreground">{summary || EMPTY_SECTION_SUMMARY}</p>}
         </div>
-        {aside}
+        {open && aside && <div className="relative z-10">{aside}</div>}
+        <ChevronDown aria-hidden className={cn("h-4 w-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} />
       </div>
-      {children}
+      {open && <div className="space-y-3 px-4 pb-4">{children}</div>}
     </section>
   );
 }
