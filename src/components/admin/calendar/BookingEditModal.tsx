@@ -591,7 +591,7 @@ export function BookingEditModal({ booking, open, onOpenChange, onSaved, service
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-xl gap-0 p-0">
+      <DialogContent className="max-w-xl gap-0 p-0 md:max-w-[46rem]">
         <DialogHeader className="sticky top-0 z-10 space-y-1.5 border-b border-border bg-background px-5 pb-3 pt-5 pr-12 text-left">
           <DialogTitle className="font-heading flex items-center gap-2">
             {readOnly ? <><Eye className="h-4 w-4" /> Booking details</> : <><Pencil className="h-4 w-4" /> Edit Booking</>}
@@ -1072,7 +1072,7 @@ export function BookingEditModal({ booking, open, onOpenChange, onSaved, service
               </Button>
             )}
           </div>
-          <div className="grid grid-cols-2 gap-2 sm:ml-auto sm:flex sm:items-center">
+          <div className="grid grid-cols-2 gap-2 sm:!ml-auto sm:flex sm:items-center">
             <Button variant="outline" onClick={() => onOpenChange(false)} className="h-10 px-2 sm:h-9 sm:shrink-0 sm:px-3">Close</Button>
             <Button onClick={handleSave} disabled={saving}
               className={cn("h-10 px-2 sm:h-9 sm:shrink-0 sm:px-3", cancellingNow && "bg-destructive text-destructive-foreground hover:bg-destructive/90")}>

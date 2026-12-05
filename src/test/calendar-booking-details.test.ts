@@ -144,7 +144,7 @@ describe("Phone: calendar windows", () => {
   it("Edit Booking footer: equal small actions in one row, then Close · Save", () => {
     const modal = read("src/components/admin/calendar/BookingEditModal.tsx");
     expect(modal).toContain('<div className="grid grid-flow-col auto-cols-fr gap-2 sm:flex sm:flex-wrap sm:items-center">');
-    expect(modal).toContain('<div className="grid grid-cols-2 gap-2 sm:ml-auto sm:flex sm:items-center">');
+    expect(modal).toContain('<div className="grid grid-cols-2 gap-2 sm:!ml-auto sm:flex sm:items-center">');
     expect(modal.match(/className=\{cn\(FOOTER_ACTION/g)).toHaveLength(3);
   });
 });
