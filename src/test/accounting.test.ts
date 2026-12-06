@@ -6,6 +6,7 @@ import {
   evalAmount, incomeRow, purchaseUsd, entriesToCsv, hotelCommission, hotelReport, hwcAmount, isPayroll, money, normName, parseNumber,
   therapistCommission, therapistReport, totalsOf, treatmentReport,
 } from "@/lib/accounting";
+import { groupLinks } from "@/components/admin/adminSidebarGroups";
 
 // 2026-11-22: Admin → Contabilidad replaces the monthly Excel sheets. The sums
 // must match the Excel (rows taken from the March 2026 sheet).
@@ -70,12 +71,21 @@ describe("Contabilidad sums, as in the Excel", () => {
 });
 
 describe("Contabilidad in the Admin", () => {
-  it("is a sidebar link on its own, for full admins only", () => {
+  it("is a sidebar link in the Finance section, for full admins only", () => {
     const dash = read("src/pages/AdminDashboard.tsx");
     expect(dash).toContain('{ label: "Contabilidad", icon: Calculator, id: "accounting" },');
     expect(dash).toContain('{activeTab === "accounting" && canRender("accounting") && <AdminAccounting />}');
     expect(dash).toContain('const COORDINATOR_TABS = ["calendars", "appointments", "trash"];');
-    expect(read("src/components/admin/adminSidebarGroups.ts")).toContain('export const TOP_LEVEL = ["overview", "accounting"];');
+    const groups = read("src/components/admin/adminSidebarGroups.ts");
+    expect(groups).toContain('export const TOP_LEVEL = ["overview"];');
+    expect(groups).toContain('{ id: "finance", label: "Finance", icon: Wallet, items: ["accounting"] },');
+    // Finance is the first section, right under the Dashboard.
+    expect(groups.indexOf('id: "finance"')).toBeLessThan(groups.indexOf('id: "bookings"'));
+    const laid = groupLinks([{ id: "overview" }, { id: "accounting" }, { id: "calendars" }]);
+    expect(laid.top.map((l) => l.id)).toEqual(["overview"]);
+    expect(laid.groups.map((g) => [g.label, g.links.map((l) => l.id)])).toEqual([["Finance", ["accounting"]], ["Bookings & Calendar", ["calendars"]]]);
+    // Someone who can't open Contabilidad doesn't get an empty Finance section.
+    expect(groupLinks([{ id: "overview" }, { id: "calendars" }]).groups.map((g) => g.id)).toEqual(["bookings"]);
   });
 
   it("the tables are closed to everyone but full admins", () => {

@@ -1,5 +1,5 @@
 import {
-  CalendarDays, FileEdit, Heart, Settings, Tent, UserCircle, Users, type LucideIcon,
+  CalendarDays, FileEdit, Heart, Settings, Tent, UserCircle, Users, Wallet, type LucideIcon,
 } from "lucide-react";
 
 // The Admin Panel sidebar, in sections that open and close, instead of one long
@@ -18,6 +18,8 @@ export interface SidebarGroup {
 }
 
 export const SIDEBAR_GROUPS: SidebarGroup[] = [
+  // Finance first, right under the Dashboard (where Contabilidad used to sit on its own).
+  { id: "finance", label: "Finance", icon: Wallet, items: ["accounting"] },
   { id: "bookings", label: "Bookings & Calendar", icon: CalendarDays, items: ["calendars", "appointments", "trash"] },
   { id: "treatments", label: "Treatments & Spa", icon: Heart, items: ["services", "rooms", "spa-packages", "wellness", "intake-questions"] },
   { id: "classes", label: "Classes", icon: Users, items: ["events", "weekly-schedule", "featured-event", "offerings", "teachers"] },
@@ -28,7 +30,7 @@ export const SIDEBAR_GROUPS: SidebarGroup[] = [
 ];
 
 /** Links that are not in any section, always shown on their own at the top. */
-export const TOP_LEVEL = ["overview", "accounting"];
+export const TOP_LEVEL = ["overview"];
 
 const OTHER: Omit<SidebarGroup, "items"> = { id: "other", label: "More", icon: Settings };
 
