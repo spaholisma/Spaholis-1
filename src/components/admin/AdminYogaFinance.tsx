@@ -211,6 +211,17 @@ export function AdminYogaFinance() {
     return monthAll.filter((e) => [e.yoga_class, e.client_type, e.instructor, e.location, e.concierge, e.notes, e.entry_date].some((v) => normName(v).includes(q)));
   }, [monthAll, query]);
   const totals = useMemo(() => yogaTotals(monthRows), [monthRows]);
+  // Each text column is as wide as its longest value of the month, so nothing is cut.
+  const colW = useMemo(() => {
+    const w = (pick: (e: YogaEntry) => string | null | undefined, min: number, max = 46) => {
+      const longest = monthAll.reduce((m, e) => Math.max(m, (pick(e) ?? "").length), 0);
+      return { minWidth: `${Math.min(max, Math.max(min, Math.ceil(longest * 1.1) + 3))}ch` };
+    };
+    return {
+      cls: w((e) => e.yoga_class, 18), loc: w((e) => e.location, 8), client: w((e) => e.client_type, 16),
+      teacher: w((e) => e.instructor, 15), concierge: w((e) => e.concierge, 14), notes: w((e) => e.notes, 18, 60),
+    };
+  }, [monthAll]);
 
   const exportCsv = () => {
     if (year == null || tab < 1) return;
@@ -341,24 +352,24 @@ export function AdminYogaFinance() {
                           <Th className={cn(G.cls, "sticky left-0 z-30 w-10 text-center")}>#</Th>
                           <Th className={cn(G.cls, "min-w-[140px]")}>Fecha</Th>
                           <Th className={cn(G.cls, "min-w-[72px]")}>Hora</Th>
-                          <Th className={cn(G.cls, "min-w-[200px]")}>Clase</Th>
-                          <Th className={cn(G.cls, "min-w-[90px]")}>Lugar</Th>
+                          <Th className={G.cls} style={colW.cls}>Clase</Th>
+                          <Th className={G.cls} style={colW.loc}>Lugar</Th>
                           <Th className={cn(G.cls, "min-w-[64px] text-right")}># PAX</Th>
-                          <Th className={cn(G.cls, "min-w-[170px]")}>Tipo de cliente</Th>
+                          <Th className={G.cls} style={colW.client}>Tipo de cliente</Th>
                           <Th className={cn(G.money, "min-w-[90px] text-right")}>PayPal $</Th>
                           <Th className={cn(G.money, "min-w-[90px] text-right")}>Drop In $</Th>
-                          <Th className={cn(G.teacher, "min-w-[150px]")}>Instructor</Th>
+                          <Th className={G.teacher} style={colW.teacher}>Instructor</Th>
                           <Th className={cn(G.teacher, "min-w-[70px] text-right")}>Com. %</Th>
                           <Th className={cn(G.teacher, "min-w-[90px] text-right")}>Com. $</Th>
                           <Th className={cn(G.teacher, "min-w-[90px] text-right")}>Salario</Th>
                           <Th className={cn(G.teacher, "min-w-[60px] text-center")}>¿Pagado?</Th>
                           <Th className={cn(G.holis, "min-w-[80px] text-right")}>Taxi</Th>
                           <Th className={cn(G.holis, "min-w-[95px] text-right text-foreground")}>HWC</Th>
-                          <Th className={cn(G.concierge, "min-w-[150px]")}>Concierge</Th>
+                          <Th className={G.concierge} style={colW.concierge}>Concierge</Th>
                           <Th className={cn(G.concierge, "min-w-[70px] text-right")}>Com. %</Th>
                           <Th className={cn(G.concierge, "min-w-[90px] text-right")}>Com. $</Th>
                           <Th className={cn(G.concierge, "min-w-[50px] text-center")} title="Comisiones después del IVA 13%">IVA</Th>
-                          <Th className={cn(G.notes, "min-w-[200px]")}>Notas</Th>
+                          <Th className={G.notes} style={colW.notes}>Notas</Th>
                           <Th className={cn(G.notes, "w-[72px]")} />
                         </tr>
                       </thead>
@@ -421,8 +432,8 @@ const classKey = (e: YogaEntry) => `${e.entry_date}|${e.time_label ?? ""}|${norm
 const GH = "px-2 h-7 text-center border-b border-r border-border";
 const TF = "px-2 py-2 border-t-2 border-r border-border";
 
-function Th({ className, children, title }: { className?: string; children?: React.ReactNode; title?: string }) {
-  return <th className={cn(TH, className)} title={title}>{children}</th>;
+function Th({ className, children, title, style }: { className?: string; children?: React.ReactNode; title?: string; style?: React.CSSProperties }) {
+  return <th className={cn(TH, className)} title={title} style={style}>{children}</th>;
 }
 
 function TotalsCards({ entries }: { entries: YogaEntry[] }) {
@@ -566,6 +577,7 @@ function EntryRow({
   const save = (patch: Partial<YogaEntry>) => onSave(e.id, patch);
   const pay = isPayRow(e);
   const hwc = hwcOf(e);
+  const owed = pay || e.teacher_pay != null || teacherCommission(e) > 0;
   const rowBg = pay ? "bg-violet-50/40" : n % 2 === 0 ? "bg-muted/20" : "bg-card";
   return (
     <tr className={cn("group hover:[&>td:not(:first-child)]:bg-muted/40", rowBg, firstOfClass && n > 1 && "[&>td]:border-t-2 [&>td]:border-t-border")}>
@@ -603,9 +615,12 @@ function EntryRow({
       </td>
       <td className={TD}><NumberCell value={e.teacher_pay} placeholder="—" ariaLabel="Salario teacher" className="font-medium" onCommit={(v) => save({ teacher_pay: v })} /></td>
       <td className={cn(TD, "text-center")}>
-        <input type="checkbox" className="h-4 w-4 accent-primary" checked={e.paid} onChange={(ev) => save({ paid: ev.target.checked })} aria-label="Pagado al teacher" />
+        {/* Only rows where the teacher is owed something (salary or a %) get the box. */}
+        {(owed || e.paid) && (
+          <input type="checkbox" className="h-4 w-4 accent-primary" checked={e.paid} onChange={(ev) => save({ paid: ev.target.checked })} aria-label="Pagado al teacher" />
+        )}
       </td>
-      <td className={TD}><NumberCell value={e.taxi} placeholder="—" ariaLabel="Taxi" onCommit={(v) => save({ taxi: v })} /></td>
+      <td className={TD}><NumberCell value={Number(e.taxi) || null} placeholder="—" ariaLabel="Taxi" onCommit={(v) => save({ taxi: v })} /></td>
       <td className={cn(TD, "px-2 text-right tabular-nums font-medium bg-spa-sage/10", hwc < 0 && "text-destructive")}>{money(hwc)}</td>
       <td className={TD}>
         <TextCell value={e.concierge} list="yf-concierges" ariaLabel="Concierge"

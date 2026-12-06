@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
   type AccountingEntry, type Asset, rowPoints, type ExpenseItem, type Purchase, assetMonthly, assetYearly, colones, equipmentMonthly,
@@ -97,6 +97,9 @@ describe("Contabilidad in the Admin", () => {
     const cal = read("src/components/admin/AdminClassCalendarWithAttendees.tsx");
     expect(cal).not.toMatch(/>\s*Finances\s*</);
     expect(cal).not.toMatch(/detail: "class-finances"/);
+    // The old Class Finances panel is gone for good (Yoga Finance replaces it).
+    expect(existsSync(resolve(process.cwd(), "src/components/admin/AdminClassFinances.tsx"))).toBe(false);
+    expect(dash).not.toContain("AdminClassFinances");
   });
 
   it("the tables are closed to everyone but full admins", () => {

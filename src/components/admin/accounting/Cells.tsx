@@ -46,6 +46,7 @@ export function TextCell({
       list={list}
       placeholder={placeholder}
       aria-label={ariaLabel}
+      title={value || undefined}
       onChange={(e) => d.change(e.target.value)}
       onKeyDown={keys(d.reset)}
       onBlur={() => {

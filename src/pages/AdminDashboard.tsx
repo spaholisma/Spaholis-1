@@ -23,7 +23,6 @@ import { AdminGiftCardsManager } from "@/components/admin/AdminGiftCardsManager"
 import { ClientsDirectory } from "@/components/admin/clients/ClientsDirectory";
 import { AdminCouponsManager } from "@/components/admin/AdminCouponsManager";
 import { AdminLoyaltyManager } from "@/components/admin/AdminLoyaltyManager";
-import { AdminClassFinances } from "@/components/admin/AdminClassFinances";
 import { AdminYogaFinance } from "@/components/admin/AdminYogaFinance";
 import { AdminAccounting } from "@/components/admin/AdminAccounting";
 import { AdminSettingsManager } from "@/components/admin/AdminSettingsManager";
@@ -420,7 +419,6 @@ const AdminDashboard = () => {
           {activeTab === "clients" && <ClientsDirectory />}
           {activeTab === "giftcards" && <AdminGiftCardsManager />}
           {activeTab === "loyalty" && <AdminLoyaltyManager />}
-          {activeTab === "class-finances" && <AdminClassFinances />}
           {activeTab === "accounting" && canRender("accounting") && <AdminAccounting />}
           {activeTab === "yoga-finance" && canRender("yoga-finance") && <AdminYogaFinance />}
           {activeTab === "coupons" && <AdminCouponsManager />}

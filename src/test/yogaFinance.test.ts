@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
-  type YogaEntry, type YogaExpenseItem, classReport, clientTypeReport, conciergeCommission, hwcOf, income, isPayRow,
+  type YogaEntry, type YogaExpenseItem, classReport, clientTypeReport, conciergeCommission, hwcOf, income, isPayRow, isProductName, productReport,
   sortEntries, teacherCommission, teacherReport, weeklyPay, weeksOfMonth, yogaEntriesToCsv, yogaIncomeRow, yogaTotals,
 } from "@/lib/yogaFinance";
 
@@ -83,6 +83,18 @@ describe("Yoga Finance math (the Excel's columns)", () => {
     expect(teacherReport(rows)).toEqual([expect.objectContaining({ name: "Melanie Moss", classes: 1, noShows: 1, pay: 45, total: 45 })]);
     expect(clientTypeReport(rows)).toEqual([expect.objectContaining({ name: "DROP IN TURIST", pax: 3, income: 60 })]);
     expect(classReport(rows)[0]).toMatchObject({ name: "Vinyasa", sessions: 1, pax: 3, income: 60, pay: 45 });
+  });
+
+  it("membership / pass sales written in the class column are listed apart from the classes", () => {
+    expect(["Local Monthly Membership", "5 Class Pass Tourist", "10 Class Pass Local", "Monthly Unlimited", "Towel Rent", "Alquiler de studio"].every(isProductName)).toBe(true);
+    expect(["Vinyasa Flow", "Sound Bath", "Kinesiology", "Private Class", "Gyrotonic"].some(isProductName)).toBe(false);
+    const rows = [
+      row({ yoga_class: "Vinyasa Flow", client_type: "DROP IN TURIST", pax: 1, drop_in: 23 }),
+      row({ yoga_class: "Local Monthly Membership", client_type: "Local Membership", pax: null, drop_in: 99, time_label: null }),
+      row({ yoga_class: "Local Monthly Membership", client_type: "Local Membership", pax: null, drop_in: 99, time_label: null }),
+    ];
+    expect(classReport(rows).map((r) => r.name)).toEqual(["Vinyasa Flow"]);
+    expect(productReport(rows)).toEqual([expect.objectContaining({ name: "Local Monthly Membership", sales: 2, income: 198 })]);
   });
 
   it("rows sort like the Excel and export to CSV with a total line", () => {

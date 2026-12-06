@@ -259,9 +259,25 @@ export function clientTypeReport(entries: YogaEntry[]) {
     .sort((a, b) => b.income - a.income || b.pax - a.pax);
 }
 
+/**
+ * The Excel writes a membership / pass / towel / studio-rent SALE in the class
+ * column ("Local Monthly Membership", "5 Class Pass Tourist", "Towel Rent"…).
+ * Those are not classes: the reports list them apart.
+ */
+export const isProductName = (name: string | null | undefined) =>
+  /\b(membership|membres[ií]a|pass|unlimited|towel|alquiler)\b/i.test(name ?? "");
+
+/** Membership / pass / other sales, by product: how many sales and the money. */
+export function productReport(entries: YogaEntry[]) {
+  return group(entries.filter((e) => isProductName(e.yoga_class)), (e) => e.yoga_class, "—",
+    () => ({ sales: 0, income: 0 }),
+    (a, e) => { if (income(e) > 0) a.sales += 1; a.income = round2(a.income + income(e)); })
+    .sort((a, b) => b.income - a.income || b.sales - a.sales);
+}
+
 export function classReport(entries: YogaEntry[]) {
   const sessions = new Map<string, Set<string>>();
-  const rows = group(entries.filter((e) => normName(e.yoga_class) !== ""), (e) => e.yoga_class, "—",
+  const rows = group(entries.filter((e) => normName(e.yoga_class) !== "" && !isProductName(e.yoga_class)), (e) => e.yoga_class, "—",
     () => ({ sessions: 0, pax: 0, income: 0, pay: 0 }),
     (a, e) => {
       const k = normName(e.yoga_class);
