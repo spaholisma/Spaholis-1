@@ -324,3 +324,32 @@ export function sortEntries(entries: YogaEntry[]): YogaEntry[] {
     || num(a.sort_order) - num(b.sort_order)
     || (a.created_at ?? "").localeCompare(b.created_at ?? ""));
 }
+
+// ── The class window (Add attendee) → Yoga Finance ───────────────────────────
+// The attendee's label IS the Tipo de cliente; picking it fills the price and
+// the payment method the studio always uses for it. The payment method decides
+// the column: PayPal → PayPal $, anything else paid → Drop In $.
+
+export const DROP_IN_LOCAL_PRICE = 11;
+export const DROP_IN_TOURIST_PRICE = 23;
+
+export interface AttendeeDefaults { total_price: number; payment_method: string; payment_status: string }
+
+/** What a label sets in the Add attendee window (null = leave the price/method alone). */
+export function attendeeDefaults(label: string | null | undefined): AttendeeDefaults | null {
+  const n = normName(label);
+  if (!n || n === "no show") return null;
+  if (n === "drop in local") return { total_price: DROP_IN_LOCAL_PRICE, payment_method: "cash", payment_status: "paid" };
+  if (n === "pendiente local") return { total_price: DROP_IN_LOCAL_PRICE, payment_method: "cash", payment_status: "pending" };
+  if (n === "drop in turist" || n === "drop in tourist") return { total_price: DROP_IN_TOURIST_PRICE, payment_method: "cash", payment_status: "paid" };
+  if (["staff", "free", "free buddy pass", "free amigos eve"].includes(n)) return { total_price: 0, payment_method: "complimentary", payment_status: "waived" };
+  // Members, passes, credits: the class is already paid by what they bought.
+  return { total_price: 0, payment_method: "offering", payment_status: "paid" };
+}
+
+/** Where an attendee's money lands in Yoga Finance (same rule as the sync). */
+export function yogaColumnOf(method: string | null | undefined, status: string | null | undefined, price: number): "PayPal" | "Drop In" | "none" | "pending" {
+  if (!(Number(price) > 0)) return "none";
+  if (status !== "paid") return "pending";
+  return method === "paypal" ? "PayPal" : "Drop In";
+}

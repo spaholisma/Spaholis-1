@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
-  type YogaEntry, type YogaExpenseItem, classReport, clientTypeReport, conciergeCommission, hwcOf, income, isPayRow, isProductName, productReport,
+  type YogaEntry, type YogaExpenseItem, attendeeDefaults, yogaColumnOf, classReport, clientTypeReport, conciergeCommission, hwcOf, income, isPayRow, isProductName, productReport,
   sortEntries, teacherCommission, teacherReport, weeklyPay, weeksOfMonth, yogaEntriesToCsv, yogaIncomeRow, yogaTotals,
 } from "@/lib/yogaFinance";
 
@@ -126,5 +126,33 @@ describe("Yoga Finance wiring", () => {
     expect(sql).not.toMatch(/to anon/);
     expect(sql).toMatch(/has_role\(auth\.uid\(\), 'super_admin'\)/);
     expect(sql).toMatch(/exception when others/i);
+  });
+
+  it("the Add attendee window: the Tipo de cliente fills the price and method, the method picks the column", () => {
+    expect(attendeeDefaults("DROP IN LOCAL")).toEqual({ total_price: 11, payment_method: "cash", payment_status: "paid" });
+    expect(attendeeDefaults("DROP IN TURIST")).toEqual({ total_price: 23, payment_method: "cash", payment_status: "paid" });
+    expect(attendeeDefaults("PENDIENTE LOCAL")).toMatchObject({ total_price: 11, payment_status: "pending" });
+    expect(attendeeDefaults("STAFF")).toEqual({ total_price: 0, payment_method: "complimentary", payment_status: "waived" });
+    expect(attendeeDefaults("Local Membership")).toEqual({ total_price: 0, payment_method: "offering", payment_status: "paid" });
+    expect(attendeeDefaults("NO SHOW")).toBeNull();
+    expect(attendeeDefaults(null)).toBeNull();
+    expect(yogaColumnOf("paypal", "paid", 23)).toBe("PayPal");
+    expect(yogaColumnOf("cash", "paid", 11)).toBe("Drop In");
+    expect(yogaColumnOf("card", "paid", 23)).toBe("Drop In");
+    expect(yogaColumnOf("cash", "pending", 11)).toBe("pending");
+    expect(yogaColumnOf("offering", "paid", 0)).toBe("none");
+
+    const cal = readFileSync(resolve(process.cwd(), "src/components/admin/AdminClassCalendarWithAttendees.tsx"), "utf8");
+    expect(cal).toContain('{ value: "paypal", label: "PayPal" }');
+    expect(cal).toContain('aria-label="Tipo de cliente"');
+    expect(cal.match(/label_id: attendeeForm\.label_id/g)?.length).toBe(3); // edit, add, add with a pass
+    expect(cal).toContain("<YogaColumnHint");
+  });
+
+  it("an attendee labelled NO SHOW is not a person of the class (teacher gets the no-show pay)", () => {
+    const sql = readFileSync(resolve(process.cwd(), "supabase/migrations/20261206130000_yoga_finance_no_show_label.sql"), "utf8");
+    expect(sql).toContain("and public.acc_norm(coalesce(al.name, '')) <> 'no show'");
+    expect(sql).toContain("'paypal', v_ns_paypal, 'drop_in', v_ns_drop");
+    expect(sql).toMatch(/revoke all on function public\.yoga_finance_sync_session\(uuid\) from public, anon, authenticated;/);
   });
 });

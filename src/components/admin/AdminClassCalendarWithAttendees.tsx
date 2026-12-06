@@ -22,6 +22,7 @@ import { toast } from "sonner";
 import { useOfferings } from "@/hooks/useOfferings";
 import { AttendeeLabelPicker, type AttendeeLabel } from "@/components/admin/AttendeeLabelPicker";
 import { SessionFinanceFields } from "@/components/admin/calendar/SessionFinanceFields";
+import { attendeeDefaults, yogaColumnOf } from "@/lib/yogaFinance";
 
 interface ScheduledClass {
   id: string;
@@ -112,6 +113,8 @@ type AttendeeForm = {
   payment_method: string;
   payment_status: string;
   coupon_code: string;
+  /** The attendee's label = the Tipo de cliente in Yoga Finance. */
+  label_id: string | null;
 };
 
 /** A previously-seen customer surfaced by the admin typeahead. */
@@ -132,6 +135,7 @@ type KnownContact = {
 
 const PAYMENT_METHODS = [
   { value: "cash", label: "Cash" },
+  { value: "paypal", label: "PayPal" },
   { value: "card", label: "Card (in person)" },
   { value: "transfer", label: "Bank transfer" },
   { value: "sinpe", label: "SINPE" },
@@ -142,6 +146,17 @@ const PAYMENT_METHODS = [
 ];
 
 const DEFAULT_LOCATION = "Holis Wellness Center";
+
+/** Under Payment method: which Yoga Finance column this attendee's money goes to. */
+function YogaColumnHint({ method, status, price }: { method: string; status: string; price: number }) {
+  const col = yogaColumnOf(method, status, price);
+  const text =
+    col === "PayPal" ? "Yoga Finance: va a la columna PayPal $"
+    : col === "Drop In" ? "Yoga Finance: va a la columna Drop In $"
+    : col === "pending" ? "Yoga Finance: no suma hasta que el pago esté en Paid"
+    : "Yoga Finance: $0 (cuenta como persona, sin dinero)";
+  return <p className={cn("text-[11px]", col === "pending" ? "text-amber-700" : "text-muted-foreground")}>{text}</p>;
+}
 
 /** The teacher shown for a session: the per-session name if set, else the class template's. */
 const teacherOf = (sc: ScheduledClass): string | null => {
@@ -299,7 +314,7 @@ export function AdminClassCalendarWithAttendees() {
   const [showCancelled, setShowCancelled] = useState(false);
   const [attendeeOpen, setAttendeeOpen] = useState(false);
   const [editingAttendeeId, setEditingAttendeeId] = useState<string | null>(null);
-  const [attendeeForm, setAttendeeForm] = useState<AttendeeForm>({ name: "", email: "", phone: "", total_price: 0, payment_method: "cash", payment_status: "paid", coupon_code: "" });
+  const [attendeeForm, setAttendeeForm] = useState<AttendeeForm>({ name: "", email: "", phone: "", total_price: 0, payment_method: "cash", payment_status: "paid", coupon_code: "", label_id: null });
   const [addingAttendee, setAddingAttendee] = useState(false);
   // ---- Customizable colored labels for attendees ----
   const [labels, setLabels] = useState<AttendeeLabel[]>([]);
@@ -813,6 +828,7 @@ export function AdminClassCalendarWithAttendees() {
       payment_method: "cash",
       payment_status: "paid",
       coupon_code: "",
+      label_id: null,
     });
     setCodeLookup({ status: "idle" });
     setLinkedPass(null);
@@ -831,6 +847,7 @@ export function AdminClassCalendarWithAttendees() {
       payment_method: a.payment_method || "cash",
       payment_status: a.payment_status || "paid",
       coupon_code: a.coupon_code || "",
+      label_id: a.label_id ?? null,
     });
     setCodeLookup({ status: "idle" });
     setLinkedPass(null);
@@ -842,6 +859,8 @@ export function AdminClassCalendarWithAttendees() {
   const submitAttendee = async () => {
     if (!selected) return;
     if (!attendeeForm.name.trim()) { toast.error("Name is required"); return; }
+    // The label is the Tipo de cliente of Yoga Finance: new attendees need one.
+    if (!editingAttendeeId && !attendeeForm.label_id) { toast.error("Elige el Tipo de cliente"); return; }
     setAddingAttendee(true);
     try {
       if (editingAttendeeId) {
@@ -853,6 +872,7 @@ export function AdminClassCalendarWithAttendees() {
           payment_method: attendeeForm.payment_method,
           total_price: attendeeForm.total_price,
           coupon_code: attendeeForm.coupon_code.trim() || null,
+          label_id: attendeeForm.label_id,
         }).eq("id", editingAttendeeId);
         if (error) throw error;
         toast.success("Attendee updated");
@@ -873,6 +893,10 @@ export function AdminClassCalendarWithAttendees() {
           if (error) throw error;
           // Confirmation email (customer + admin), only if we have an address.
           const bookingId = (data as any)?.booking_id as string | undefined;
+          if (bookingId && attendeeForm.label_id) {
+            const { error: labelErr } = await supabase.from("class_bookings").update({ label_id: attendeeForm.label_id }).eq("id", bookingId);
+            if (labelErr) toast.error(`Added, but the Tipo de cliente was not saved: ${labelErr.message}`);
+          }
           if (bookingId && attendeeForm.email.trim()) {
             supabase.functions
               .invoke("send-booking-notification", { body: { classBookingId: bookingId } })
@@ -899,6 +923,7 @@ export function AdminClassCalendarWithAttendees() {
           payment_method: attendeeForm.payment_method,
           total_price: attendeeForm.total_price,
           coupon_code: attendeeForm.coupon_code.trim() || null,
+          label_id: attendeeForm.label_id,
         }).select("id").single();
         if (error) throw error;
         await supabase.from("class_schedule")
@@ -1591,6 +1616,24 @@ export function AdminClassCalendarWithAttendees() {
               </div>
             </div>
             <div className="space-y-1.5">
+              <Label>Tipo de cliente{editingAttendeeId ? "" : " *"} <span className="font-normal text-muted-foreground">· va a Yoga Finance</span></Label>
+              <select
+                className="w-full text-sm rounded-md border border-input bg-background px-3 py-2"
+                value={attendeeForm.label_id ?? ""}
+                aria-label="Tipo de cliente"
+                onChange={(e) => {
+                  const id = e.target.value || null;
+                  const d = attendeeDefaults(labels.find((l) => l.id === id)?.name);
+                  // A matched pass/code already set the price and method: keep them.
+                  const keep = codeLookup.status === "valid" || !!linkedPass;
+                  setAttendeeForm((f) => ({ ...f, label_id: id, ...(d && !keep ? d : {}) }));
+                }}
+              >
+                <option value="">— Elige —</option>
+                {labels.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+              </select>
+            </div>
+            <div className="space-y-1.5">
               <Label>Phone</Label>
               <Input value={attendeeForm.phone} onChange={(e) => setAttendeeForm({ ...attendeeForm, phone: e.target.value })} placeholder="optional" />
             </div>
@@ -1636,7 +1679,12 @@ export function AdminClassCalendarWithAttendees() {
                 {PAYMENT_METHODS.map((m) => (
                   <option key={m.value} value={m.value}>{m.label}</option>
                 ))}
+                {/* An old booking paid some other way still shows its method. */}
+                {attendeeForm.payment_method && !PAYMENT_METHODS.some((m) => m.value === attendeeForm.payment_method) && (
+                  <option value={attendeeForm.payment_method}>{attendeeForm.payment_method}</option>
+                )}
               </select>
+              <YogaColumnHint method={attendeeForm.payment_method} status={attendeeForm.payment_status} price={attendeeForm.total_price} />
             </div>
             <div className="space-y-1.5">
               <Label>Redemption / coupon code (optional)</Label>
