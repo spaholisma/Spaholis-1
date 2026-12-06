@@ -19,7 +19,7 @@ export interface SidebarGroup {
 
 export const SIDEBAR_GROUPS: SidebarGroup[] = [
   // Finance first, right under the Dashboard (where Contabilidad used to sit on its own).
-  { id: "finance", label: "Finance", icon: Wallet, items: ["accounting"] },
+  { id: "finance", label: "Finance", icon: Wallet, items: ["accounting", "yoga-finance"] },
   { id: "bookings", label: "Bookings & Calendar", icon: CalendarDays, items: ["calendars", "appointments", "trash"] },
   { id: "treatments", label: "Treatments & Spa", icon: Heart, items: ["services", "rooms", "spa-packages", "wellness", "intake-questions"] },
   { id: "classes", label: "Classes", icon: Users, items: ["events", "weekly-schedule", "featured-event", "offerings", "teachers"] },

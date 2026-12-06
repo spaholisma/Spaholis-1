@@ -78,7 +78,7 @@ describe("Contabilidad in the Admin", () => {
     expect(dash).toContain('const COORDINATOR_TABS = ["calendars", "appointments", "trash"];');
     const groups = read("src/components/admin/adminSidebarGroups.ts");
     expect(groups).toContain('export const TOP_LEVEL = ["overview"];');
-    expect(groups).toContain('{ id: "finance", label: "Finance", icon: Wallet, items: ["accounting"] },');
+    expect(groups).toContain('{ id: "finance", label: "Finance", icon: Wallet, items: ["accounting", "yoga-finance"] },');
     // Finance is the first section, right under the Dashboard.
     expect(groups.indexOf('id: "finance"')).toBeLessThan(groups.indexOf('id: "bookings"'));
     const laid = groupLinks([{ id: "overview" }, { id: "accounting" }, { id: "calendars" }]);
@@ -86,6 +86,17 @@ describe("Contabilidad in the Admin", () => {
     expect(laid.groups.map((g) => [g.label, g.links.map((l) => l.id)])).toEqual([["Finance", ["accounting"]], ["Bookings & Calendar", ["calendars"]]]);
     // Someone who can't open Contabilidad doesn't get an empty Finance section.
     expect(groupLinks([{ id: "overview" }, { id: "calendars" }]).groups.map((g) => g.id)).toEqual(["bookings"]);
+  });
+
+  it("Yoga Finance sits in Finance next to Contabilidad; the classes calendar has no Finances button", () => {
+    const dash = read("src/pages/AdminDashboard.tsx");
+    expect(dash).toContain('{ label: "Yoga Finance", icon: Flower2, id: "yoga-finance" },');
+    expect(dash).toContain('{activeTab === "yoga-finance" && canRender("yoga-finance") && <AdminYogaFinance />}');
+    const laid = groupLinks([{ id: "accounting" }, { id: "yoga-finance" }]);
+    expect(laid.groups.map((g) => [g.id, g.links.map((l) => l.id)])).toEqual([["finance", ["accounting", "yoga-finance"]]]);
+    const cal = read("src/components/admin/AdminClassCalendarWithAttendees.tsx");
+    expect(cal).not.toMatch(/> Financess*</);
+    expect(cal).not.toMatch(/detail: "class-finances"/);
   });
 
   it("the tables are closed to everyone but full admins", () => {
