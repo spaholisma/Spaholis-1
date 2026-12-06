@@ -21,6 +21,7 @@ import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { useOfferings } from "@/hooks/useOfferings";
 import { AttendeeLabelPicker, type AttendeeLabel } from "@/components/admin/AttendeeLabelPicker";
+import { SessionFinanceFields } from "@/components/admin/calendar/SessionFinanceFields";
 
 interface ScheduledClass {
   id: string;
@@ -31,6 +32,13 @@ interface ScheduledClass {
   is_cancelled: boolean;
   /** Per-session teacher (overrides the class template's instructor when set). */
   instructor: string | null;
+  /** Yoga Finance: what this session pays and whether it was a private class. */
+  is_private?: boolean | null;
+  private_teacher_pct?: number | null;
+  concierge?: string | null;
+  concierge_pct?: number | null;
+  taxi_cost?: number | null;
+  pay_override?: number | null;
   classes: {
     title: string;
     instructor: string | null;
@@ -73,7 +81,28 @@ type EditForm = {
   capacity: number;
   instructor: string;
   location: string;
+} & SessionFinance;
+
+/** Yoga Finance details of a session (typed as text, saved as numbers). */
+type SessionFinance = {
+  is_private: boolean;
+  private_teacher_pct: string;
+  concierge: string;
+  concierge_pct: string;
+  taxi: string;
+  pay_override: string;
 };
+const NO_FINANCE: SessionFinance = { is_private: false, private_teacher_pct: "50", concierge: "", concierge_pct: "", taxi: "", pay_override: "" };
+const numOrNull = (s: string) => { const n = Number(String(s).replace(/[$,%s]/g, "")); return String(s).trim() === "" || !Number.isFinite(n) ? null : n; };
+/** What a session saves for Yoga Finance (the rows of that class follow it). */
+const financeColumns = (f: SessionFinance) => ({
+  is_private: f.is_private,
+  private_teacher_pct: f.is_private ? (numOrNull(f.private_teacher_pct) ?? 50) : null,
+  concierge: f.is_private ? (f.concierge.trim() || null) : null,
+  concierge_pct: f.is_private ? numOrNull(f.concierge_pct) : null,
+  taxi_cost: numOrNull(f.taxi),
+  pay_override: numOrNull(f.pay_override),
+});
 
 type AttendeeForm = {
   name: string;
@@ -261,7 +290,7 @@ export function AdminClassCalendarWithAttendees() {
   const [classOptions, setClassOptions] = useState<ClassOption[]>([]);
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [form, setForm] = useState<EditForm>({ class_id: "", date: format(new Date(), "yyyy-MM-dd"), time: "09:00", duration_minutes: 60, capacity: 15, instructor: "", location: DEFAULT_LOCATION });
+  const [form, setForm] = useState<EditForm>({ class_id: "", date: format(new Date(), "yyyy-MM-dd"), time: "09:00", duration_minutes: 60, capacity: 15, instructor: "", location: DEFAULT_LOCATION, ...NO_FINANCE });
   const [saving, setSaving] = useState(false);
   // A new session can repeat every week on chosen weekdays until a last date.
   const [repeat, setRepeat] = useState<{ on: boolean; days: number[]; until: string }>({ on: false, days: [], until: "" });
@@ -515,7 +544,7 @@ export function AdminClassCalendarWithAttendees() {
     const end = format(endOfWeek(endOfMonth(currentDate)), "yyyy-MM-dd");
     const { data } = await supabase
       .from("class_schedule")
-      .select("id, class_id, start_time, end_time, spots_remaining, is_cancelled, instructor, classes(title, instructor, max_capacity, duration_minutes, location, price)")
+      .select("id, class_id, start_time, end_time, spots_remaining, is_cancelled, instructor, is_private, private_teacher_pct, concierge, concierge_pct, taxi_cost, pay_override, classes(title, instructor, max_capacity, duration_minutes, location, price)")
       .gte("start_time", `${start}T00:00:00Z`)
       .lte("start_time", `${end}T23:59:59Z`)
       .order("start_time", { ascending: true });
@@ -549,7 +578,7 @@ export function AdminClassCalendarWithAttendees() {
     (async () => {
       const { data } = await supabase
         .from("class_schedule")
-        .select("id, class_id, start_time, end_time, spots_remaining, is_cancelled, instructor, classes(title, instructor, max_capacity, duration_minutes, location, price)")
+        .select("id, class_id, start_time, end_time, spots_remaining, is_cancelled, instructor, is_private, private_teacher_pct, concierge, concierge_pct, taxi_cost, pay_override, classes(title, instructor, max_capacity, duration_minutes, location, price)")
         .eq("id", pid)
         .single();
       if (data) { setCurrentDate(parseISO((data as any).start_time)); openClass(data as any); }
@@ -606,6 +635,7 @@ export function AdminClassCalendarWithAttendees() {
       capacity: first?.max_capacity ?? 15,
       instructor: "",
       location: DEFAULT_LOCATION,
+      ...NO_FINANCE,
     });
     setRepeat({ on: false, days: [], until: "" });
     setEditorOpen(true);
@@ -626,6 +656,12 @@ export function AdminClassCalendarWithAttendees() {
       capacity: Math.max(booked, cap),
       instructor: teacherOf(sc) ?? "",
       location: sc.classes?.location ?? DEFAULT_LOCATION,
+      is_private: !!sc.is_private,
+      private_teacher_pct: sc.private_teacher_pct != null ? String(Number(sc.private_teacher_pct)) : "50",
+      concierge: sc.concierge ?? "",
+      concierge_pct: sc.concierge_pct != null ? String(Number(sc.concierge_pct)) : "",
+      taxi: sc.taxi_cost != null ? String(Number(sc.taxi_cost)) : "",
+      pay_override: sc.pay_override != null ? String(Number(sc.pay_override)) : "",
     });
     setEditorOpen(true);
   };
@@ -656,7 +692,8 @@ export function AdminClassCalendarWithAttendees() {
           spots_remaining: form.capacity - booked,
           // Teacher is saved per SESSION (for stats/payroll by teacher).
           instructor: form.instructor.trim() || null,
-        }).eq("id", editingId);
+          ...financeColumns(form),
+        } as any).eq("id", editingId);
         if (error) throw error;
         // Capacity + location remain class-level (apply to this and future sessions).
         await supabase.from("classes").update({
@@ -698,6 +735,7 @@ export function AdminClassCalendarWithAttendees() {
             spots_remaining: form.capacity,
             is_cancelled: false,
             instructor: form.instructor.trim() || null,
+            ...financeColumns(form),
           };
         });
         // Generated types predate the per-session teacher column.
@@ -721,7 +759,8 @@ export function AdminClassCalendarWithAttendees() {
           is_cancelled: false,
           // Teacher is saved per SESSION (for stats/payroll by teacher).
           instructor: form.instructor.trim() || null,
-        });
+          ...financeColumns(form),
+        } as any);
         if (error) throw error;
         await supabase.from("classes").update({
           max_capacity: form.capacity,
@@ -1414,6 +1453,7 @@ export function AdminClassCalendarWithAttendees() {
                 />
               </div>
             </div>
+            <SessionFinanceFields value={form} onChange={(patch) => setForm((f) => ({ ...f, ...patch }))} />
             {!editingId && (() => {
               const dates = repeat.on && repeat.until && repeat.until >= form.date && repeat.days.length
                 ? repeatDates(form.date, repeat.days, repeat.until) : [];

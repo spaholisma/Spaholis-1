@@ -15,13 +15,20 @@ import { NumberCell, TD, TH, TextCell } from "./Cells";
 const sb = supabase as any;
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
-export function AccountingAssets({ assets, setAssets }: { assets: Asset[]; setAssets: React.Dispatch<React.SetStateAction<Asset[]>> }) {
+export function AccountingAssets({
+  assets, setAssets, table = "accounting_assets",
+}: {
+  assets: Asset[];
+  setAssets: React.Dispatch<React.SetStateAction<Asset[]>>;
+  /** Yoga Finance keeps its own equipment (yoga_finance_assets), same columns. */
+  table?: "accounting_assets" | "yoga_finance_assets";
+}) {
   const sorted = [...assets].sort((a, b) => a.sort_order - b.sort_order);
 
   const save = async (id: string, patch: Partial<Asset>) => {
     let before: Asset | undefined;
     setAssets((prev) => prev.map((a) => { if (a.id === id) { before = a; return { ...a, ...patch }; } return a; }));
-    const { error } = await sb.from("accounting_assets").update(patch).eq("id", id);
+    const { error } = await sb.from(table).update(patch).eq("id", id);
     if (error) {
       toast.error(`No se guardó: ${error.message}`);
       if (before) { const b = before; setAssets((prev) => prev.map((a) => (a.id === id ? b : a))); }
@@ -30,7 +37,7 @@ export function AccountingAssets({ assets, setAssets }: { assets: Asset[]; setAs
   const add = async () => {
     const name = prompt("¿Qué equipo o compra grande quieres agregar?");
     if (!name?.trim()) return;
-    const { data, error } = await sb.from("accounting_assets")
+    const { data, error } = await sb.from(table)
       .insert({ name: name.trim(), sort_order: Math.max(0, ...assets.map((a) => a.sort_order)) + 1, life_years: 1 })
       .select("*").single();
     if (error) { toast.error(error.message); return; }
@@ -38,7 +45,7 @@ export function AccountingAssets({ assets, setAssets }: { assets: Asset[]; setAs
   };
   const remove = async (a: Asset) => {
     if (!confirm(`¿Eliminar “${a.name}”? Deja de contar en la depreciación de todos los meses.`)) return;
-    const { error } = await sb.from("accounting_assets").delete().eq("id", a.id);
+    const { error } = await sb.from(table).delete().eq("id", a.id);
     if (error) { toast.error(error.message); return; }
     setAssets((prev) => prev.filter((x) => x.id !== a.id));
   };

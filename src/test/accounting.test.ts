@@ -95,7 +95,7 @@ describe("Contabilidad in the Admin", () => {
     const laid = groupLinks([{ id: "accounting" }, { id: "yoga-finance" }]);
     expect(laid.groups.map((g) => [g.id, g.links.map((l) => l.id)])).toEqual([["finance", ["accounting", "yoga-finance"]]]);
     const cal = read("src/components/admin/AdminClassCalendarWithAttendees.tsx");
-    expect(cal).not.toMatch(/> Financess*</);
+    expect(cal).not.toMatch(/>\s*Finances\s*</);
     expect(cal).not.toMatch(/detail: "class-finances"/);
   });
 

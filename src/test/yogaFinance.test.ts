@@ -1,0 +1,118 @@
+import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import {
+  type YogaEntry, type YogaExpenseItem, classReport, clientTypeReport, conciergeCommission, hwcOf, income, isPayRow,
+  sortEntries, teacherCommission, teacherReport, weeklyPay, weeksOfMonth, yogaEntriesToCsv, yogaIncomeRow, yogaTotals,
+} from "@/lib/yogaFinance";
+
+// 2026-12-05: Admin → Finance → Yoga Finance replaces "_Finance Yoga Studio 2026".
+// The sums must behave like the Excel's columns (HWC = PayPal + Drop In − teacher % − concierge $).
+
+const row = (p: Partial<YogaEntry>): YogaEntry => ({
+  id: "x", year: 2026, month: 12, entry_date: "2026-12-01", time_label: "09:00", pax: 1, yoga_class: "Vinyasa", location: "HWC",
+  client_type: "DROP IN TURIST", paypal: 0, drop_in: 0, instructor: "Melanie Moss", teacher_pct: 0, teacher_comm: null, teacher_pay: null,
+  paid: false, taxi: null, concierge: null, concierge_pct: 0, concierge_comm: null, iva: false, notes: null, sort_order: 0, ...p,
+});
+const read = (p: string) => readFileSync(resolve(__dirname, "../..", p), "utf8");
+
+describe("Yoga Finance math (the Excel's columns)", () => {
+  it("a private class of $100 with Recepción 15% and the teacher at 50%", () => {
+    const e = row({ client_type: "Private class", drop_in: 100, concierge: "RECEPCION HWC", concierge_pct: 15, teacher_pct: 50 });
+    expect(income(e)).toBe(100);
+    expect(conciergeCommission(e)).toBe(15);
+    expect(teacherCommission(e)).toBe(42.5);
+    expect(hwcOf(e)).toBe(42.5);
+  });
+
+  it("from October the commissions are taken after IVA 13%", () => {
+    const e = row({ client_type: "Private class", drop_in: 85, concierge_pct: 15, teacher_pct: 50, iva: true });
+    expect(conciergeCommission(e)).toBe(11.09);
+    expect(teacherCommission(e)).toBe(31.43);
+    expect(hwcOf(e)).toBe(42.48);
+  });
+
+  it("an amount typed by hand wins over the %", () => {
+    const e = row({ drop_in: 250, concierge_pct: 15, concierge_comm: 37.5, teacher_pct: 50, teacher_comm: 106 });
+    expect(hwcOf(e)).toBe(106.5);
+  });
+
+  it("group classes: people are income, the 'Pago de clase' row is the teacher's Salario (not taken from HWC)", () => {
+    const rows = [
+      row({ client_type: "DROP IN TURIST", pax: 3, drop_in: 60 }),
+      row({ client_type: "LOCAL MONTHLY MEMBER", pax: 2 }),
+      row({ client_type: "PayPal", pax: 1, paypal: 22 }),
+      row({ client_type: "Pago de clase", pax: null, teacher_pay: 35 }),
+    ];
+    expect(isPayRow(rows[3])).toBe(true);
+    expect(isPayRow(row({ client_type: "  no show " }))).toBe(true);
+    const t = yogaTotals(rows);
+    expect(t).toMatchObject({ pax: 6, paypal: 22, dropIn: 60, income: 82, teacherPay: 35, hwc: 82, classes: 1 });
+  });
+
+  it("the month's line of the Income sheet: HWC − Salario − expenses − depreciation, and colones", () => {
+    const rows = [row({ drop_in: 1000 }), row({ client_type: "Pago de clase", teacher_pay: 300 })];
+    const items: YogaExpenseItem[] = [
+      { id: "a", year: 2026, label: "Alquiler", section: "Gastos fijos", amounts: [null, null, 500, ...Array(9).fill(null)], sort_order: 1 } as YogaExpenseItem,
+    ];
+    const r = yogaIncomeRow(3, rows, items, { year: 2026, month: 3, exchange_rate: 470, depreciation: 93.04 } as any, []);
+    expect(r).toMatchObject({ hwc: 1000, teacherPay: 300, expenses: 500, depreciation: 93.04, net: 106.96, rate: 470, netCrc: 50271 });
+  });
+
+  it("weeks go Monday to Sunday, cut at the month's edges; teachers are paid by week", () => {
+    const w = weeksOfMonth(2026, 12);
+    expect(w[0]).toEqual({ start: "2026-11-30", from: "2026-12-01", to: "2026-12-06" });
+    expect(w[w.length - 1].to).toBe("2026-12-31");
+    const { teachers } = weeklyPay([
+      row({ entry_date: "2026-12-01", client_type: "Pago de clase", teacher_pay: 35 }),
+      row({ entry_date: "2026-12-03", client_type: "NO SHOW", teacher_pay: 10, instructor: "melanie moss " }),
+      row({ entry_date: "2026-12-08", client_type: "Private class", drop_in: 100, teacher_pct: 50 }),
+    ], 2026, 12);
+    expect(teachers).toHaveLength(1);
+    expect(teachers[0].amounts.slice(0, 2)).toEqual([45, 50]);
+    expect(teachers[0].total).toBe(95);
+  });
+
+  it("reports group names written differently and leave pay rows out of the client types", () => {
+    const rows = [
+      row({ instructor: "Melanie Moss", client_type: "Pago de clase", teacher_pay: 35 }),
+      row({ instructor: "melanie moss ", client_type: "NO SHOW", teacher_pay: 10 }),
+      row({ client_type: "DROP IN TURIST", pax: 2, drop_in: 40 }),
+      row({ client_type: "drop in turist", pax: 1, drop_in: 20 }),
+    ];
+    expect(teacherReport(rows)).toEqual([expect.objectContaining({ name: "Melanie Moss", classes: 1, noShows: 1, pay: 45, total: 45 })]);
+    expect(clientTypeReport(rows)).toEqual([expect.objectContaining({ name: "DROP IN TURIST", pax: 3, income: 60 })]);
+    expect(classReport(rows)[0]).toMatchObject({ name: "Vinyasa", sessions: 1, pax: 3, income: 60, pay: 45 });
+  });
+
+  it("rows sort like the Excel and export to CSV with a total line", () => {
+    const sorted = sortEntries([row({ id: "b", time_label: "17:00" }), row({ id: "a", time_label: "09:00" }), row({ id: "c", entry_date: null })]);
+    expect(sorted.map((e) => e.id)).toEqual(["a", "b", "c"]);
+    const csv = yogaEntriesToCsv([row({ drop_in: 20, notes: 'dice "hola", ok' })]);
+    expect(csv.startsWith("﻿Hora,# PAX,Clase")).toBe(true);
+    expect(csv).toContain('"dice ""hola"", ok"');
+    expect(csv.split("\r\n").pop()).toMatch(/^TOTAL,1,/);
+  });
+});
+
+describe("Yoga Finance wiring", () => {
+  it("the class session window saves the finance columns and shows the Yoga Finance box", () => {
+    const cal = read("src/components/admin/AdminClassCalendarWithAttendees.tsx");
+    expect(cal).toContain("<SessionFinanceFields");
+    expect(cal.match(/\.\.\.financeColumns\(form\)/g)?.length).toBeGreaterThanOrEqual(3);
+    expect(cal).toContain("is_private, private_teacher_pct, concierge, concierge_pct, taxi_cost, pay_override");
+  });
+
+  it("Equipos reuses the Contabilidad panel with its own table", () => {
+    const assets = read("src/components/admin/accounting/AccountingAssets.tsx");
+    expect(assets).toMatch(/table\?: "accounting_assets" \| "yoga_finance_assets"/);
+    expect(read("src/components/admin/AdminYogaFinance.tsx")).toContain('table="yoga_finance_assets"');
+  });
+
+  it("the tables are closed to everyone but full admins, and the sync never blocks a save", () => {
+    const sql = read("supabase/migrations/20261206120000_yoga_finance.sql");
+    expect(sql).not.toMatch(/to anon/);
+    expect(sql).toMatch(/has_role\(auth\.uid\(\), 'super_admin'\)/);
+    expect(sql).toMatch(/exception when others/i);
+  });
+});
