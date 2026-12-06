@@ -158,3 +158,52 @@ describe("Yoga Finance wiring", () => {
     expect(sql).toMatch(/revoke all on function public\.yoga_finance_sync_session\(uuid\) from public, anon, authenticated;/);
   });
 });
+
+describe("Treatments agenda → Yoga Finance (STUDIO HWC / Private Class)", () => {
+  it("only those two calendars are classes, however they are written", async () => {
+    const { isStudioCalendarName } = await import("@/components/admin/calendar/StudioClassFields");
+    expect(["STUDIO HWC", " studio  hwc ", "Private Class", "PRIVATE CLASS"].every(isStudioCalendarName)).toBe(true);
+    expect(["Holis Spa", "Eve", "Out Call (Planilla)", "", null].some(isStudioCalendarName)).toBe(false);
+  });
+
+  it("the window saves numbers (empty = null) and refuses a bad one", async () => {
+    const { studioColumns, studioTypeDefaults } = await import("@/components/admin/calendar/StudioClassFields");
+    const base = {
+      client_name: "Donna", client_email: "", client_phone: " +506 8888 ", charge_amount: "85", yf_client_type: "", yf_class: "Gyrotonic",
+      yf_teacher: "", yf_pax: "2", yf_payment_status: "paid", yf_payment_method: "paypal", yf_teacher_pct: "", yf_concierge: "RECEPCION HWC",
+      yf_concierge_pct: "15%", yf_taxi: "",
+    };
+    expect(studioColumns(base)).toEqual({ columns: {
+      client_phone: "+506 8888", yf_client_type: null, yf_class: "Gyrotonic", yf_teacher: null, yf_pax: 2, yf_payment_status: "paid",
+      yf_payment_method: "paypal", yf_teacher_pct: null, yf_concierge: "RECEPCION HWC", yf_concierge_pct: 15, yf_taxi: null,
+    } });
+    expect(studioColumns({ ...base, yf_pax: "1.5" })).toEqual({ bad: "# PAX" });
+    expect(studioColumns({ ...base, yf_teacher_pct: "abc" })).toEqual({ bad: "% teacher" });
+    expect(studioColumns({ ...base, yf_concierge_pct: "120" })).toEqual({ bad: "% comisión" });
+    // Without a commission the % is not kept.
+    expect((studioColumns({ ...base, yf_concierge: "" }) as any).columns.yf_concierge_pct).toBeNull();
+    // A drop-in fills its price; a private class keeps the price typed.
+    expect(studioTypeDefaults("DROP IN TURIST")).toMatchObject({ total_price: 23, payment_method: "cash" });
+    expect(studioTypeDefaults("Private class")).toBeNull();
+  });
+
+  it("the entry window shows the class fields on those calendars and clears the treatment ones", () => {
+    const cal = read("src/components/admin/AdminInternalCalendars.tsx");
+    expect(cal).toContain("<StudioClassFields");
+    expect(cal).toContain("!form.is_all_day && !isStudioGroup(form.group_id) && (");
+    expect(cal).toMatch(/therapist: null, therapist2: null, call_type: null, call_place: null,/);
+  });
+
+  it("the sync: only started entries since December, hand edits kept, never blocks a save, reception can read the names", () => {
+    const sql = read("supabase/migrations/20261207100000_yoga_finance_studio_entries.sql");
+    expect(sql).toContain("in ('studio hwc', 'private class')");
+    expect(sql).toContain("c_start constant timestamptz := '2026-12-01 00:00:00-06'");
+    expect(sql).toContain("or v_start > now() or v_start < c_start then");
+    expect(sql).toContain("'iva', true");
+    expect(sql).toMatch(/exception when others then\s+raise warning 'Yoga Finance sync failed for calendar entry/);
+    expect(sql).toMatch(/revoke all on function public\.yoga_finance_sync_entry\(uuid\) from public, anon, authenticated;/);
+    expect(sql).toMatch(/grant execute on function public\.yoga_finance_pick_lists\(\) to authenticated;/);
+    // The hourly job still runs the Classes calendar's sessions.
+    expect(sql).toContain("perform public.yoga_finance_sync_session(r.id);");
+  });
+});

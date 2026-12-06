@@ -26,6 +26,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
 import { CalendarSearch } from "./calendar/CalendarSearch";
 import { FormSection, SubHeading, formatDuration, DurationChip } from "./calendar/FormParts";
+import { StudioClassFields, isStudioCalendarName, studioColumns, type StudioClassForm } from "./calendar/StudioClassFields";
 
 type CalendarType = "treatment" | "retreat" | "class";
 
@@ -82,6 +83,18 @@ export interface CalendarEntry {
   therapist2_called?: boolean | null;
   /** The Terapeuta's 2nd–4th treatments and the 2º terapeuta's own: [{slot, t, treatment, amount}]. */
   extra_treatments?: unknown;
+  /** STUDIO HWC / Private Class entries: the class's Yoga Finance details. */
+  client_phone?: string | null;
+  yf_client_type?: string | null;
+  yf_class?: string | null;
+  yf_teacher?: string | null;
+  yf_pax?: number | null;
+  yf_payment_status?: string | null;
+  yf_payment_method?: string | null;
+  yf_teacher_pct?: number | null;
+  yf_concierge?: string | null;
+  yf_concierge_pct?: number | null;
+  yf_taxi?: number | null;
   /** Shared by every occurrence of a repeating entry. Null when standalone. */
   series_id: string | null;
   recurrence: string;
@@ -326,9 +339,22 @@ const emptyForm = {
   therapist_called: false,
   therapist2_called: false,
   extra_treatments: [] as ExtraTreatment[],
+  // STUDIO HWC / Private Class: the class fields (Yoga Finance).
+  client_phone: "",
+  yf_client_type: "",
+  yf_class: "",
+  yf_teacher: "",
+  yf_pax: "",
+  yf_payment_status: "paid",
+  yf_payment_method: "",
+  yf_teacher_pct: "",
+  yf_concierge: "",
+  yf_concierge_pct: "",
+  yf_taxi: "",
   recurrence: "none" as Recurrence,
   recurrence_until: "",
 };
+const numText = (n: number | null | undefined) => (n != null ? String(Number(n)) : "");
 
 export { parseCharge };
 
@@ -501,6 +527,8 @@ export function AdminInternalCalendars({ restrictToTreatment = false, readOnly =
   // The "Horario terapeutas" sub-calendar carries the on-site therapist count.
   const isTherapistGroup = (groupId: string) =>
     groups.find((g) => g.id === groupId)?.name.trim().toLowerCase() === "horario terapeutas";
+  // "STUDIO HWC" / "Private Class": the entry is a class → Yoga Finance, not Contabilidad.
+  const isStudioGroup = (groupId: string) => isStudioCalendarName(groups.find((g) => g.id === groupId)?.name);
   const [hiddenGroups, setHiddenGroups] = useState<Set<string>>(new Set());
 
   const loadGroups = useCallback(async () => {
@@ -579,7 +607,7 @@ export function AdminInternalCalendars({ restrictToTreatment = false, readOnly =
       .lte("entry_date", end)
       .or(`end_date.gte.${start},and(end_date.is.null,entry_date.gte.${start})`)
       .order("start_time", { ascending: true });
-    setEntries((data as CalendarEntry[]) ?? []);
+    setEntries((data as unknown as CalendarEntry[]) ?? []);
     setLastSync(new Date());
   }, [calendarType, currentDate]);
 
@@ -872,6 +900,17 @@ export function AdminInternalCalendars({ restrictToTreatment = false, readOnly =
       therapist_called: !!entry.therapist_called,
       therapist2_called: !!entry.therapist2_called,
       extra_treatments: extrasToForm(entry.extra_treatments),
+      client_phone: entry.client_phone ?? "",
+      yf_client_type: entry.yf_client_type ?? "",
+      yf_class: entry.yf_class ?? "",
+      yf_teacher: entry.yf_teacher ?? "",
+      yf_pax: numText(entry.yf_pax),
+      yf_payment_status: entry.yf_payment_status ?? "paid",
+      yf_payment_method: entry.yf_payment_method ?? "",
+      yf_teacher_pct: numText(entry.yf_teacher_pct),
+      yf_concierge: entry.yf_concierge ?? "",
+      yf_concierge_pct: numText(entry.yf_concierge_pct),
+      yf_taxi: numText(entry.yf_taxi),
       recurrence: (entry.recurrence as Recurrence) ?? "none",
       recurrence_until: entry.recurrence_until ?? "",
     });
@@ -912,6 +951,9 @@ export function AdminInternalCalendars({ restrictToTreatment = false, readOnly =
     if (extras.badSlot != null) { setDetailsOpen(true); toast.error("Cobrar de un tratamiento: escribe solo el monto, por ejemplo 97 o 97.50"); return; }
     const detailLink = form.link_url.trim() ? normalizeLinkInput(form.link_url) : null;
     if (form.link_url.trim() && !detailLink) { setDetailsOpen(true); toast.error("Link: escribe una dirección web válida (https://…)"); return; }
+    const studio = isStudioGroup(form.group_id);
+    const studioCols = studioColumns(form);
+    if (studio && "bad" in studioCols) { setDetailsOpen(true); toast.error(`${studioCols.bad}: escribe solo el número`); return; }
     setSaving(true);
 
     const hours = Math.floor(form.duration_minutes / 60);
@@ -963,6 +1005,13 @@ export function AdminInternalCalendars({ restrictToTreatment = false, readOnly =
       therapist_called: !!form.therapist.trim() && form.therapist_called,
       therapist2_called: !!(form.therapist.trim() && form.therapist2.trim()) && form.therapist2_called,
       extra_treatments: extras.items,
+      // STUDIO HWC / Private Class: the class's details for Yoga Finance, and no
+      // treatment fields (so it never reaches Contabilidad).
+      ...(studio && "columns" in studioCols ? {
+        ...studioCols.columns,
+        therapist: null, therapist2: null, call_type: null, call_place: null,
+        therapist_called: false, therapist2_called: false, extra_treatments: [],
+      } : {}),
       // Only meaningful on "Horario terapeutas" blocks — capacity cap for the
       // website. Shifts (per-therapist hours) replace the flat count.
       ...(() => {
@@ -2261,7 +2310,23 @@ export function AdminInternalCalendars({ restrictToTreatment = false, readOnly =
 
             </FormSection>
 
-            {!form.is_all_day && (
+            {!form.is_all_day && isStudioGroup(form.group_id) && (
+              <FormSection
+                title="Clase · Yoga Finance"
+                icon={ClipboardList}
+                summary={[form.client_name.trim(), form.yf_client_type || "Private class", form.charge_amount.trim() ? `$${form.charge_amount.trim()}` : ""].filter(Boolean).join(" · ")}
+                open={detailsOpen}
+                onOpenChange={setDetailsOpen}
+              >
+                <StudioClassFields
+                  values={form as StudioClassForm}
+                  onChange={(patch) => setForm((f) => ({ ...f, ...patch }))}
+                  enabled={modalOpen && !readOnly}
+                />
+              </FormSection>
+            )}
+
+            {!form.is_all_day && !isStudioGroup(form.group_id) && (
               <FormSection
                 title="Detalles de la reserva"
                 icon={ClipboardList}

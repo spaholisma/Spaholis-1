@@ -41,6 +41,7 @@ export interface YogaEntry {
   notes: string | null;
   sort_order: number;
   source_schedule_id?: string | null;
+  source_entry_id?: string | null;
   source_key?: string | null;
   created_at?: string;
 }

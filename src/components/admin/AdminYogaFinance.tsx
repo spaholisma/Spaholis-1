@@ -32,7 +32,7 @@ const EXPENSES = -2;
 const ASSETS = -3;
 
 const COLUMNS =
-  "id, year, month, entry_date, time_label, pax, yoga_class, location, client_type, paypal, drop_in, instructor, teacher_pct, teacher_comm, teacher_pay, paid, taxi, concierge, concierge_pct, concierge_comm, iva, notes, sort_order, source_schedule_id, source_key, created_at";
+  "id, year, month, entry_date, time_label, pax, yoga_class, location, client_type, paypal, drop_in, instructor, teacher_pct, teacher_comm, teacher_pay, paid, taxi, concierge, concierge_pct, concierge_comm, iva, notes, sort_order, source_schedule_id, source_entry_id, source_key, created_at";
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
 
@@ -156,7 +156,7 @@ export function AdminYogaFinance() {
     const inMonth = today.getFullYear() === year && today.getMonth() + 1 === tab;
     const base = copyOf
       // A copy is the team's own row: it does not follow the calendar.
-      ? (({ id: _i, created_at: _c, source_schedule_id: _s, source_key: _k, ...rest }) => ({ ...rest, sort_order: rest.sort_order + 1 }))(copyOf)
+      ? (({ id: _i, created_at: _c, source_schedule_id: _s, source_entry_id: _se, source_key: _k, ...rest }) => ({ ...rest, sort_order: rest.sort_order + 1 }))(copyOf)
       : { year, month: tab, entry_date: `${year}-${pad2(tab)}-${pad2(inMonth ? today.getDate() : 1)}`, location: "HWC", paypal: 0, drop_in: 0, sort_order: 999 };
     const { data, error } = await sb.from("yoga_finance_entries").insert(base).select(COLUMNS).single();
     if (error) { toast.error(error.message); return; }
@@ -168,6 +168,8 @@ export function AdminYogaFinance() {
     const label = [e.yoga_class, e.client_type].filter(Boolean).join(" · ") || "esta fila";
     if (!confirm(e.source_schedule_id
       ? `¿Eliminar ${label}?\n\nEsta fila viene del calendario de clases: si esa clase cambia, la fila vuelve a aparecer. Para quitarla del todo, cancela la clase o quita al asistente en el calendario.`
+      : e.source_entry_id
+      ? `¿Eliminar ${label}?\n\nEsta fila viene de la agenda de Treatments (STUDIO HWC / Private Class): si esa entrada cambia, la fila vuelve a aparecer. Para quitarla del todo, borra la entrada o pásala a otro calendario.`
       : `¿Eliminar ${label}?`)) return;
     const { error } = await sb.from("yoga_finance_entries").delete().eq("id", e.id);
     if (error) { toast.error(error.message); return; }
@@ -601,6 +603,11 @@ function EntryRow({
         {e.source_schedule_id && (
           <span title="Viene del calendario de clases: si allá cambian los asistentes, sus etiquetas, lo pagado, el teacher o la clase, se actualiza aquí sola. Lo demás que escribas aquí es tuyo.">
             <CalendarDays className="inline h-3 w-3 ml-0.5 text-primary" aria-label="Del calendario" />
+          </span>
+        )}
+        {e.source_entry_id && (
+          <span title="Viene de la agenda de Treatments (STUDIO HWC / Private Class): si allá cambian el cliente, el tipo, lo pagado, la clase, la teacher o los %, se actualiza aquí sola. Lo demás que escribas aquí es tuyo.">
+            <CalendarDays className="inline h-3 w-3 ml-0.5 text-violet-600" aria-label="De la agenda de Treatments" />
           </span>
         )}
       </td>
