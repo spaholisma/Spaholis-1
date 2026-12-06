@@ -334,7 +334,7 @@ begin
 end;
 $$;
 revoke all on function public.yoga_finance_sync_session(uuid) from public, anon, authenticated;
-revoke all on function public.yf_list_label(text, text) from public, anon;
+revoke all on function public.yf_list_label(text, text) from public, anon, authenticated;
 
 -- 5) Run it when an attendee or a session changes. A failure is logged, never blocks the save.
 create or replace function public.yoga_finance_booking_trg()
