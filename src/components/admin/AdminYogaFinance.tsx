@@ -211,17 +211,30 @@ export function AdminYogaFinance() {
     return monthAll.filter((e) => [e.yoga_class, e.client_type, e.instructor, e.location, e.concierge, e.notes, e.entry_date].some((v) => normName(v).includes(q)));
   }, [monthAll, query]);
   const totals = useMemo(() => yogaTotals(monthRows), [monthRows]);
-  // Each text column is as wide as its longest value of the month, so nothing is cut.
+  // Each text column is as wide as its longest value of the month, so nothing is
+  // cut: the text is measured in real pixels with the page's own font (capitals
+  // are wider than a "ch"), plus the cell's padding and the dropdown arrow.
+  const [fontsReady, setFontsReady] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    document.fonts?.ready.then(() => { if (alive) setFontsReady((n) => n + 1); });
+    return () => { alive = false; };
+  }, []);
   const colW = useMemo(() => {
-    const w = (pick: (e: YogaEntry) => string | null | undefined, min: number, max = 46) => {
-      const longest = monthAll.reduce((m, e) => Math.max(m, (pick(e) ?? "").length), 0);
-      return { minWidth: `${Math.min(max, Math.max(min, Math.ceil(longest * 1.1) + 3))}ch` };
+    const ctx = typeof document !== "undefined" ? document.createElement("canvas").getContext("2d") : null;
+    if (ctx) ctx.font = `500 14px ${getComputedStyle(document.body).fontFamily}`;
+    const px = (t: string) => (ctx ? ctx.measureText(t).width : t.length * 9);
+    // input padding 16 + datalist arrow ~24 + cell padding/border ~8 + air 8
+    const EXTRA = 56;
+    const w = (pick: (e: YogaEntry) => string | null | undefined, min: number, max = 420) => {
+      const widest = monthAll.reduce((m, e) => Math.max(m, px(pick(e) ?? "")), 0);
+      return { minWidth: `${Math.round(Math.min(max, Math.max(min, widest + EXTRA)))}px` };
     };
     return {
-      cls: w((e) => e.yoga_class, 18), loc: w((e) => e.location, 8), client: w((e) => e.client_type, 16),
-      teacher: w((e) => e.instructor, 15), concierge: w((e) => e.concierge, 14), notes: w((e) => e.notes, 18, 60),
+      cls: w((e) => e.yoga_class, 160), loc: w((e) => e.location, 80), client: w((e) => e.client_type, 150),
+      teacher: w((e) => e.instructor, 140), concierge: w((e) => e.concierge, 130), notes: w((e) => e.notes, 180, 520),
     };
-  }, [monthAll]);
+  }, [monthAll, fontsReady]);
 
   const exportCsv = () => {
     if (year == null || tab < 1) return;
