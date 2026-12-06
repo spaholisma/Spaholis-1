@@ -101,7 +101,8 @@ const financeColumns = (f: SessionFinance) => ({
   private_teacher_pct: f.is_private ? (numOrNull(f.private_teacher_pct) ?? 50) : null,
   concierge: f.is_private ? (f.concierge.trim() || null) : null,
   concierge_pct: f.is_private ? numOrNull(f.concierge_pct) : null,
-  taxi_cost: numOrNull(f.taxi),
+  // class_schedule.taxi_cost is NOT NULL (default 0): an empty Taxi box saves 0.
+  taxi_cost: numOrNull(f.taxi) ?? 0,
   pay_override: numOrNull(f.pay_override),
 });
 

@@ -113,6 +113,8 @@ describe("Yoga Finance wiring", () => {
     expect(cal).toContain("<SessionFinanceFields");
     expect(cal.match(/\.\.\.financeColumns\(form\)/g)?.length).toBeGreaterThanOrEqual(3);
     expect(cal).toContain("is_private, private_teacher_pct, concierge, concierge_pct, taxi_cost, pay_override");
+    // taxi_cost is NOT NULL in class_schedule: an empty Taxi box must save 0, never null.
+    expect(cal).toContain("taxi_cost: numOrNull(f.taxi) ?? 0,");
   });
 
   it("Equipos reuses the Contabilidad panel with its own table", () => {
