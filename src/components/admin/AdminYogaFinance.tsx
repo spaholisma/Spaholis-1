@@ -591,10 +591,12 @@ function EntryRow({
   const pay = isPayRow(e);
   const hwc = hwcOf(e);
   const owed = pay || e.teacher_pay != null || teacherCommission(e) > 0;
-  const rowBg = pay ? "bg-violet-50/40" : n % 2 === 0 ? "bg-muted/20" : "bg-card";
+  // The teacher's pay row ("Pago de clase" / NO SHOW) stands out in a clear violet.
+  const rowBg = pay ? "bg-violet-100" : n % 2 === 0 ? "bg-muted/20" : "bg-card";
   return (
     <tr className={cn("group hover:[&>td:not(:first-child)]:bg-muted/40", rowBg, firstOfClass && n > 1 && "[&>td]:border-t-2 [&>td]:border-t-border")}>
-      <td className={cn(TD, "sticky left-0 z-10 w-10 text-center text-[11px] tabular-nums text-muted-foreground", n % 2 === 0 ? "bg-muted" : "bg-card")}>
+      <td className={cn(TD, "sticky left-0 z-10 w-10 text-center text-[11px] tabular-nums text-muted-foreground",
+        pay ? "bg-violet-200 text-violet-900 shadow-[inset_4px_0_0_0_rgb(124_58_237)]" : n % 2 === 0 ? "bg-muted" : "bg-card")}>
         {n}
         {e.source_schedule_id && (
           <span title="Viene del calendario de clases: si allá cambian los asistentes, sus etiquetas, lo pagado, el teacher o la clase, se actualiza aquí sola. Lo demás que escribas aquí es tuyo.">
@@ -608,7 +610,7 @@ function EntryRow({
       <td className={TD}><TextCell value={e.location} list="yf-locations" ariaLabel="Lugar" onCommit={(v) => save({ location: v })} /></td>
       <td className={TD}><NumberCell value={e.pax} kind="plain" ariaLabel="# PAX" onCommit={(v) => save({ pax: v == null ? null : Math.max(0, Math.round(v)) })} /></td>
       <td className={TD}>
-        <TextCell value={e.client_type} list="yf-clients" ariaLabel="Tipo de cliente" className={pay ? "font-medium" : undefined}
+        <TextCell value={e.client_type} list="yf-clients" ariaLabel="Tipo de cliente" className={pay ? "font-semibold text-violet-900" : undefined}
           onCommit={(v) => {
             const patch: Partial<YogaEntry> = { client_type: v };
             // Turned into the teacher's pay row → the teacher's usual pay.
@@ -626,7 +628,7 @@ function EntryRow({
           title={e.teacher_comm != null ? "Monto escrito a mano (bórralo para volver al cálculo)" : "Calculado del %"}
           onCommit={(v) => save({ teacher_comm: v })} />
       </td>
-      <td className={TD}><NumberCell value={e.teacher_pay} placeholder="—" ariaLabel="Salario teacher" className="font-medium" onCommit={(v) => save({ teacher_pay: v })} /></td>
+      <td className={cn(TD, pay && "bg-violet-200/70")}><NumberCell value={e.teacher_pay} placeholder="—" ariaLabel="Salario teacher" className={pay ? "font-semibold text-violet-900" : "font-medium"} onCommit={(v) => save({ teacher_pay: v })} /></td>
       <td className={cn(TD, "text-center")}>
         {/* Only rows where the teacher is owed something (salary or a %) get the box. */}
         {(owed || e.paid) && (

@@ -99,8 +99,8 @@ export function YogaExpenses({
                 </td>
               </tr>
             ))}
-            <tr className="bg-violet-50/60">
-              <td className={cn(TD, "sticky left-0 z-10 bg-violet-50 px-2 py-2 font-medium")}>Pago teachers mensual (Salario Teacher)</td>
+            <tr className="bg-violet-100">
+              <td className={cn(TD, "sticky left-0 z-10 bg-violet-100 px-2 py-2 font-medium text-violet-900")}>Pago teachers mensual (Salario Teacher)</td>
               <td className={cn(TD, "px-2 text-xs text-muted-foreground")}>automático</td>
               {months.map((m) => <td key={m} className={cn(TD, "px-2 text-right tabular-nums")}>{money(teacherPayOf(m))}</td>)}
               <td className={TD} />
