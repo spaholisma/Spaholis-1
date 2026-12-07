@@ -23,6 +23,7 @@ import { useOfferings } from "@/hooks/useOfferings";
 import { AttendeeLabelPicker, type AttendeeLabel } from "@/components/admin/AttendeeLabelPicker";
 import { SessionFinanceFields } from "@/components/admin/calendar/SessionFinanceFields";
 import { OrderSaleFields, orderSaleArgs } from "@/components/admin/calendar/OrderSaleFields";
+import { duplicateOrderWarning, ilikeExact, passAlreadyUsedMessage, passOwnerWarning, type PassOwner } from "@/lib/passOwnerCheck";
 import { attendeeDefaults, yogaColumnOf } from "@/lib/yogaFinance";
 
 interface ScheduledClass {
@@ -370,6 +371,15 @@ export function AdminClassCalendarWithAttendees() {
     if ("error" in sale) return toast.error(sale.error);
     setCreatingOrder(true);
     try {
+      // The email already has a membership / pass in use → ask first (each pass
+      // is found by its email, so a wrong email books the wrong person).
+      const { data: existing } = await supabase
+        .from("user_offerings")
+        .select("guest_name, guest_email, code, name_snapshot")
+        .ilike("guest_email", ilikeExact(orderForm.email))
+        .in("status", ["active", "frozen"]);
+      const dup = duplicateOrderWarning((existing as PassOwner[] | null) ?? [], orderForm.email);
+      if (dup && !window.confirm(dup)) return;
       const fullName = `${orderForm.firstName.trim()} ${orderForm.lastName.trim()}`.trim();
       const { data, error } = await supabase.rpc("create_membership_order" as any, {
         _offering_id: orderForm.offeringId,
@@ -890,6 +900,14 @@ export function AdminClassCalendarWithAttendees() {
         // Booking through the customer's own pass goes via the server so the
         // credit, the redemption record and the spot all move atomically.
         if (linkedPass && attendeeForm.payment_method === "offering") {
+          // The pass belongs to another person → ask before using it.
+          const { data: owner } = await supabase
+            .from("user_offerings")
+            .select("guest_name, guest_email, code, name_snapshot")
+            .eq("id", linkedPass.id)
+            .maybeSingle();
+          const warn = passOwnerWarning(owner as PassOwner | null, { name: attendeeForm.name, email: attendeeForm.email });
+          if (warn && !window.confirm(warn)) return;
           const { data, error } = await supabase.rpc("admin_book_class_with_offering" as any, {
             _user_offering_id: linkedPass.id,
             _schedule_id: selected.id,
@@ -897,6 +915,19 @@ export function AdminClassCalendarWithAttendees() {
             _guest_email: attendeeForm.email.trim() || null,
             _guest_phone: attendeeForm.phone.trim() || null,
           });
+          if (error && /already booked into this class/i.test(error.message)) {
+            // Say who used it, so it can be fixed from the list.
+            const { data: used } = await supabase
+              .from("class_bookings")
+              .select("guest_name")
+              .eq("schedule_id", selected.id)
+              .eq("user_offering_id", linkedPass.id)
+              .neq("status", "cancelled")
+              .limit(1)
+              .maybeSingle();
+            toast.error(passAlreadyUsedMessage((used as { guest_name: string | null } | null)?.guest_name ?? null), { duration: 10000 });
+            return;
+          }
           if (error) throw error;
           // Confirmation email (customer + admin), only if we have an address.
           const bookingId = (data as any)?.booking_id as string | undefined;
