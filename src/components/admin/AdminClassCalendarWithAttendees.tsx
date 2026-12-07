@@ -22,6 +22,7 @@ import { toast } from "sonner";
 import { useOfferings } from "@/hooks/useOfferings";
 import { AttendeeLabelPicker, type AttendeeLabel } from "@/components/admin/AttendeeLabelPicker";
 import { SessionFinanceFields } from "@/components/admin/calendar/SessionFinanceFields";
+import { OrderSaleFields, orderSaleArgs } from "@/components/admin/calendar/OrderSaleFields";
 import { attendeeDefaults, yogaColumnOf } from "@/lib/yogaFinance";
 
 interface ScheduledClass {
@@ -351,18 +352,22 @@ export function AdminClassCalendarWithAttendees() {
   // ---- "New Order": create a membership/pass for a customer (Acuity-style) ----
   const { data: sellableOfferings = [] } = useOfferings();
   const [orderOpen, setOrderOpen] = useState(false);
-  const [orderForm, setOrderForm] = useState({ firstName: "", lastName: "", email: "", phone: "", offeringId: "" });
+  const emptyOrder = { firstName: "", lastName: "", email: "", phone: "", offeringId: "", clientType: "", price: "", method: "" };
+  const [orderForm, setOrderForm] = useState(emptyOrder);
   const [creatingOrder, setCreatingOrder] = useState(false);
   const [orderResult, setOrderResult] = useState<{ code: string; link: string; offeringName: string } | null>(null);
 
   const resetOrder = () => {
     setOrderResult(null);
-    setOrderForm({ firstName: "", lastName: "", email: "", phone: "", offeringId: "" });
+    setOrderForm(emptyOrder);
   };
 
   const submitOrder = async () => {
     if (!orderForm.firstName.trim() || !orderForm.email.trim()) return toast.error("First name and email are required");
     if (!orderForm.offeringId) return toast.error("Select a membership or pass");
+    // The sale's details for Yoga Finance (Tipo de cliente, price paid, method).
+    const sale = orderSaleArgs(orderForm);
+    if ("error" in sale) return toast.error(sale.error);
     setCreatingOrder(true);
     try {
       const fullName = `${orderForm.firstName.trim()} ${orderForm.lastName.trim()}`.trim();
@@ -371,6 +376,7 @@ export function AdminClassCalendarWithAttendees() {
         _guest_name: fullName,
         _guest_email: orderForm.email.trim(),
         _guest_phone: orderForm.phone.trim() || null,
+        ...sale.args,
       });
       if (error) throw error;
       const res = data as any;
@@ -1383,7 +1389,10 @@ export function AdminClassCalendarWithAttendees() {
                 <select
                   className="flex h-10 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm font-body"
                   value={orderForm.offeringId}
-                  onChange={(e) => setOrderForm({ ...orderForm, offeringId: e.target.value })}
+                  onChange={(e) => {
+                    const off = sellableOfferings.find((o) => o.id === e.target.value);
+                    setOrderForm({ ...orderForm, offeringId: e.target.value, price: off ? String(Number(off.price ?? 0)) : "" });
+                  }}
                 >
                   <option value="">Select…</option>
                   {sellableOfferings
@@ -1395,6 +1404,11 @@ export function AdminClassCalendarWithAttendees() {
                     ))}
                 </select>
               </div>
+              <OrderSaleFields
+                values={orderForm}
+                onChange={(patch) => setOrderForm((f) => ({ ...f, ...patch }))}
+                enabled={orderOpen && !orderResult}
+              />
               <p className="text-xs text-muted-foreground font-body">Creating the order confirms payment was received. A unique code + booking link are generated automatically.</p>
               <DialogFooter>
                 <Button variant="ghost" onClick={() => setOrderOpen(false)}>Cancel</Button>

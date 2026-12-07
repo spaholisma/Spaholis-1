@@ -95,10 +95,11 @@ export function studioTypeDefaults(label: string) {
   return d && d.payment_method !== "offering" ? d : null;
 }
 
-type Pick = { kind: string; label: string; default_pct: number | null };
+export type YogaPick = { kind: string; label: string; default_pct: number | null };
+type Pick = YogaPick;
 
 /** The Yoga Finance lists for the dropdowns (names only, staff can read them). */
-function useYogaPickLists(enabled: boolean) {
+export function useYogaPickLists(enabled: boolean) {
   const [lists, setLists] = useState<Pick[]>([]);
   useEffect(() => {
     if (!enabled) return;

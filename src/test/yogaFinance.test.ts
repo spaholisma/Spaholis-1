@@ -207,3 +207,26 @@ describe("Treatments agenda → Yoga Finance (STUDIO HWC / Private Class)", () =
     expect(sql).toContain("perform public.yoga_finance_sync_session(r.id);");
   });
 });
+
+describe("Memberships sold → Yoga Finance", () => {
+  const sql = read("supabase/migrations/20261207120000_yoga_finance_memberships.sql");
+  const cal = read("src/components/admin/AdminClassCalendarWithAttendees.tsx");
+
+  it("syncs every membership / pass from December 1 into one sale row", () => {
+    expect(sql).toMatch(/create trigger yoga_finance_sync after insert or update or delete on public\.user_offerings/);
+    expect(sql).toMatch(/c_start constant timestamptz := '2026-12-01 00:00:00-06'/);
+    expect(sql).toMatch(/unique index if not exists yoga_finance_entries_source_offering_idx/);
+    // Cancelled or free → no row; hand edits stay (snapshot patch).
+    expect(sql).toMatch(/u\.status = 'cancelled' or coalesce\(u\.price_paid, 0\) <= 0/);
+    expect(sql).toMatch(/is distinct from \(coalesce\(v_row\.source_snapshot/);
+    // A failing sync never blocks saving the membership.
+    expect(sql).toMatch(/exception when others then\s+raise warning 'Yoga Finance sync failed for membership/);
+  });
+
+  it("keeps New Order's old call working and adds the sale fields", () => {
+    expect(sql).toMatch(/_price_paid numeric default null, _client_type text default null, _payment_method text default null/);
+    expect(sql).toMatch(/coalesce\(_price_paid, v_off\.price, 0\)/);
+    expect(cal).toMatch(/orderSaleArgs\(orderForm\)/);
+    expect(cal).toMatch(/\.\.\.sale\.args/);
+  });
+});

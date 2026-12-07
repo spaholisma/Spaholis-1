@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { BarChart3, CalendarDays, Copy, Download, ListChecks, Loader2, Plus, Search, Table2, Trash2, Wallet } from "lucide-react";
+import { BarChart3, CalendarDays, Copy, CreditCard, Download, ListChecks, Loader2, Plus, Search, Table2, Trash2, Wallet } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { type Asset, MONTHS_ES, money, normName } from "@/lib/accounting";
@@ -32,7 +32,7 @@ const EXPENSES = -2;
 const ASSETS = -3;
 
 const COLUMNS =
-  "id, year, month, entry_date, time_label, pax, yoga_class, location, client_type, paypal, drop_in, instructor, teacher_pct, teacher_comm, teacher_pay, paid, taxi, concierge, concierge_pct, concierge_comm, iva, notes, sort_order, source_schedule_id, source_entry_id, source_key, created_at";
+  "id, year, month, entry_date, time_label, pax, yoga_class, location, client_type, paypal, drop_in, instructor, teacher_pct, teacher_comm, teacher_pay, paid, taxi, concierge, concierge_pct, concierge_comm, iva, notes, sort_order, source_schedule_id, source_entry_id, source_offering_id, source_key, created_at";
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
 
@@ -156,7 +156,7 @@ export function AdminYogaFinance() {
     const inMonth = today.getFullYear() === year && today.getMonth() + 1 === tab;
     const base = copyOf
       // A copy is the team's own row: it does not follow the calendar.
-      ? (({ id: _i, created_at: _c, source_schedule_id: _s, source_entry_id: _se, source_key: _k, ...rest }) => ({ ...rest, sort_order: rest.sort_order + 1 }))(copyOf)
+      ? (({ id: _i, created_at: _c, source_schedule_id: _s, source_entry_id: _se, source_offering_id: _so, source_key: _k, ...rest }) => ({ ...rest, sort_order: rest.sort_order + 1 }))(copyOf)
       : { year, month: tab, entry_date: `${year}-${pad2(tab)}-${pad2(inMonth ? today.getDate() : 1)}`, location: "HWC", paypal: 0, drop_in: 0, sort_order: 999 };
     const { data, error } = await sb.from("yoga_finance_entries").insert(base).select(COLUMNS).single();
     if (error) { toast.error(error.message); return; }
@@ -170,6 +170,10 @@ export function AdminYogaFinance() {
       ? `¿Eliminar ${label}?\n\nEsta fila viene del calendario de clases: si esa clase cambia, la fila vuelve a aparecer. Para quitarla del todo, cancela la clase o quita al asistente en el calendario.`
       : e.source_entry_id
       ? `¿Eliminar ${label}?\n\nEsta fila viene de la agenda de Treatments (STUDIO HWC / Private Class): si esa entrada cambia, la fila vuelve a aparecer. Para quitarla del todo, borra la entrada o pásala a otro calendario.`
+      : e.source_offering_id
+      ? `¿Eliminar ${label}?
+
+Esta fila es la venta de una membresía / pase: si esa membresía cambia, la fila vuelve a aparecer. Para quitarla del todo, cancela la membresía en Memberships.`
       : `¿Eliminar ${label}?`)) return;
     const { error } = await sb.from("yoga_finance_entries").delete().eq("id", e.id);
     if (error) { toast.error(error.message); return; }
@@ -430,7 +434,8 @@ export function AdminYogaFinance() {
                     Como en el Excel: Com. concierge = (PayPal + Drop In) × %; Com. teacher = (PayPal + Drop In − Com. concierge) × %;
                     HWC = PayPal + Drop In − Com. teacher − Com. concierge. Con IVA, las comisiones se calculan sobre el monto sin el 13%.
                     El Salario (Pago de clase) se resta en la ganancia neta, como “Pago teachers mensual”. Si escribes un monto en $, se usa ese — bórralo para volver al cálculo.
-                    Las filas con <CalendarDays className="inline h-3 w-3 text-primary" /> vienen del calendario de clases.
+                    Las filas con <CalendarDays className="inline h-3 w-3 text-primary" /> vienen del calendario de clases;
+                    las de <CreditCard className="inline h-3 w-3 text-emerald-600" /> son ventas de membresías y pases.
                   </p>
                 </>
               )}
@@ -608,6 +613,11 @@ function EntryRow({
         {e.source_entry_id && (
           <span title="Viene de la agenda de Treatments (STUDIO HWC / Private Class): si allá cambian el cliente, el tipo, lo pagado, la clase, la teacher o los %, se actualiza aquí sola. Lo demás que escribas aquí es tuyo.">
             <CalendarDays className="inline h-3 w-3 ml-0.5 text-violet-600" aria-label="De la agenda de Treatments" />
+          </span>
+        )}
+        {e.source_offering_id && (
+          <span title="Venta de una membresía / pase (New Order): si cambian el nombre, el tipo o el precio, se actualiza aquí sola; si se cancela, la fila se quita. Lo demás que escribas aquí es tuyo.">
+            <CreditCard className="inline h-3 w-3 ml-0.5 text-emerald-600" aria-label="Venta de membresía" />
           </span>
         )}
       </td>
