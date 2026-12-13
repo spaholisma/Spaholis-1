@@ -83,6 +83,8 @@ export interface CalendarEntry {
   therapist2_called?: boolean | null;
   /** The Terapeuta's 2nd–4th treatments and the 2º terapeuta's own: [{slot, t, treatment, amount}]. */
   extra_treatments?: unknown;
+  /** Precio local: every Cobrar already has the −35% (Contabilidad takes it as is). */
+  local_price?: boolean | null;
   /** STUDIO HWC / Private Class entries: the class's Yoga Finance details. */
   client_phone?: string | null;
   yf_client_type?: string | null;
@@ -339,6 +341,7 @@ const emptyForm = {
   therapist_called: false,
   therapist2_called: false,
   extra_treatments: [] as ExtraTreatment[],
+  local_price: false,
   // STUDIO HWC / Private Class: the class fields (Yoga Finance).
   client_phone: "",
   yf_client_type: "",
@@ -900,6 +903,7 @@ export function AdminInternalCalendars({ restrictToTreatment = false, readOnly =
       therapist_called: !!entry.therapist_called,
       therapist2_called: !!entry.therapist2_called,
       extra_treatments: extrasToForm(entry.extra_treatments),
+      local_price: !!entry.local_price,
       client_phone: entry.client_phone ?? "",
       yf_client_type: entry.yf_client_type ?? "",
       yf_class: entry.yf_class ?? "",
@@ -1005,12 +1009,13 @@ export function AdminInternalCalendars({ restrictToTreatment = false, readOnly =
       therapist_called: !!form.therapist.trim() && form.therapist_called,
       therapist2_called: !!(form.therapist.trim() && form.therapist2.trim()) && form.therapist2_called,
       extra_treatments: extras.items,
+      local_price: !!form.local_price,
       // STUDIO HWC / Private Class: the class's details for Yoga Finance, and no
       // treatment fields (so it never reaches Contabilidad).
       ...(studio && "columns" in studioCols ? {
         ...studioCols.columns,
         therapist: null, therapist2: null, call_type: null, call_place: null,
-        therapist_called: false, therapist2_called: false, extra_treatments: [],
+        therapist_called: false, therapist2_called: false, extra_treatments: [], local_price: false,
       } : {}),
       // Only meaningful on "Horario terapeutas" blocks — capacity cap for the
       // website. Shifts (per-therapist hours) replace the flat count.
@@ -1813,7 +1818,7 @@ export function AdminInternalCalendars({ restrictToTreatment = false, readOnly =
                     <p key={n as string}><span className="text-muted-foreground">{callPayLabel(true, viewerDetail.call_type ?? "")}:</span> <span className="font-medium">{n}</span></p>
                   ))}
                 {!viewerDetail.booking && viewerDetail.charge_amount != null && (
-                  <p><span className="text-muted-foreground">Cobrar:</span> <span className="font-medium">${Number(viewerDetail.charge_amount).toLocaleString("en-US", { maximumFractionDigits: 2 })}</span></p>
+                  <p><span className="text-muted-foreground">Cobrar:</span> <span className="font-medium">${Number(viewerDetail.charge_amount).toLocaleString("en-US", { maximumFractionDigits: 2 })}</span>{viewerDetail.local_price && <span className="text-muted-foreground"> · precio local</span>}</p>
                 )}
                 {!viewerDetail.booking && viewerDetail.booked_by && (
                   <p><span className="text-muted-foreground">Reservó:</span> <span className="font-medium">{viewerDetail.booked_by}</span></p>
@@ -2400,6 +2405,7 @@ export function AdminInternalCalendars({ restrictToTreatment = false, readOnly =
                   therapistCalled={form.therapist_called}
                   therapist2Called={form.therapist2_called}
                   callType={form.call_type}
+                  localPrice={form.local_price}
                   onChange={(patch) => setForm((f) => ({ ...f, ...patch }))}
                   treatmentList="cal-treatments"
                   therapistList="cal-therapists"
@@ -2421,6 +2427,7 @@ export function AdminInternalCalendars({ restrictToTreatment = false, readOnly =
                       part="note"
                       passNote={acc.rows > 1 ? ` (${acc.rows} filas, una por tratamiento)` : ""}
                       missing={acc.missing}
+                      localPrice={form.local_price}
                     />
                   );
                 })()}

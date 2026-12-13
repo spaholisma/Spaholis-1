@@ -37,6 +37,18 @@ export interface AccountingEntry {
   created_at?: string;
 }
 
+/** The columns every Contabilidad screen reads. */
+export const ACCOUNTING_ENTRY_COLUMNS =
+  "id, year, month, client, tl, treatment, location, entry_date, cost, therapist, therapist_pct, therapist_amount, therapist_paid, hotel, hotel_pct, hotel_amount, notes, points, created_at, source_entry_id, source_booking_id";
+
+/** First and last day (yyyy-MM-dd) of a month, or of the whole year when month is null. */
+export function periodRange(year: number, month: number | null): { from: string; to: string } {
+  const p2 = (n: number) => String(n).padStart(2, "0");
+  if (month == null) return { from: `${year}-01-01`, to: `${year}-12-31` };
+  const last = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return { from: `${year}-${p2(month)}-01`, to: `${year}-${p2(month)}-${p2(last)}` };
+}
+
 export const MONTHS_ES = [
   "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
   "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",

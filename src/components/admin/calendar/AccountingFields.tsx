@@ -139,7 +139,7 @@ export function CalledToggle({ id, name, called, callType, onChange }: {
  * line saying whether this goes to Contabilidad by itself.
  */
 export function AccountingFields({
-  values, onChange, suggestions, idPrefix, missing, offsitePlace, naWhere, dense, hideTherapists, passNote, part,
+  values, onChange, suggestions, idPrefix, missing, offsitePlace, naWhere, dense, hideTherapists, passNote, part, localPrice,
 }: {
   values: AccountingFieldValues;
   onChange: (key: keyof AccountingFieldValues, value: string | boolean) => void;
@@ -157,13 +157,17 @@ export function AccountingFields({
   passNote?: string;
   /** Only the "where" fields, or only the Contabilidad line (default: all). */
   part?: "where" | "note";
+  /** Precio local: the Costo passes as Cobrar (it already has the −35%), not ÷ 1.13. */
+  localPrice?: boolean;
 }) {
   const h = dense ? "h-9 text-sm" : "h-9";
   const sp = dense ? "space-y-1.5" : "space-y-1";
   const note = missing.length === 0 ? (
     <p className="flex items-start gap-1.5 text-[11px] text-emerald-700 dark:text-emerald-400">
       <CheckCircle2 className="h-3.5 w-3.5 mt-px shrink-0" />
-      <span>Pasa sola a <strong>Contabilidad</strong>{passNote ?? (values.therapist2.trim() ? " (2 filas, el monto dividido entre 2)" : "")}. El Costo pasa sin IVA (÷ 1.13). Si cambias algo aquí, se actualiza allá.</span>
+      <span>Pasa sola a <strong>Contabilidad</strong>{passNote ?? (values.therapist2.trim() ? " (2 filas, el monto dividido entre 2)" : "")}. {localPrice
+        ? <>Precio local: el Costo pasa igual que Cobrar (ya tiene el −{LOCAL_DISCOUNT_PCT}%) y la fila queda como <strong>Local</strong>.</>
+        : <>El Costo pasa sin IVA (÷ 1.13).</>} Si cambias algo aquí, se actualiza allá.</span>
     </p>
   ) : (
     <p className="flex items-start gap-1.5 text-[11px] text-muted-foreground">
@@ -248,6 +252,22 @@ export function AccountingFields({
 //   t = 1 → slots 2–4, t = 2 → slots 5–8 (see accounting_sync_source).
 
 export const MAX_TREATMENTS_PER_THERAPIST = 4;
+
+// ── Precio local ─────────────────────────────────────────────────────────────
+// Ticking it takes 35% off every Cobrar of the entry (232 → 150.80); unticking
+// puts them back. That price already has no IVA in it, so Contabilidad takes
+// it as it is (see accounting_sync_source) instead of ÷ 1.13.
+
+export const LOCAL_DISCOUNT_PCT = 35;
+
+/** One Cobrar with the local price on (−35%) or back off. Text that isn't an amount stays as it is. */
+export function localPriceAmount(text: string, on: boolean): string {
+  const t = String(text ?? "").replace(/[$\s,]/g, "");
+  if (!/^\d+(\.\d+)?$/.test(t)) return text;
+  const keep = 1 - LOCAL_DISCOUNT_PCT / 100;
+  const v = on ? Number(t) * keep : Number(t) / keep;
+  return String(Math.round(v * 100) / 100);
+}
 
 export interface ExtraTreatment {
   slot: number;
@@ -340,15 +360,18 @@ export function entryAccountingRows(d: {
  */
 export function TherapistTreatments({
   therapist, therapist2, treatment, charge, extras, onChange, treatmentList, therapistList, idPrefix,
-  therapistCalled, therapist2Called, callType,
+  therapistCalled, therapist2Called, callType, localPrice = false,
 }: {
   therapist: string; therapist2: string; treatment: string; charge: string;
   extras: ExtraTreatment[];
   /** Called outside hours, each therapist; callType = where the treatment is. */
   therapistCalled: boolean; therapist2Called: boolean; callType: string;
+  /** Precio local (−35% on every Cobrar). */
+  localPrice?: boolean;
   onChange: (patch: Partial<{
     therapist: string; therapist2: string; treatment_label: string; charge_amount: string;
     extra_treatments: ExtraTreatment[]; therapist_called: boolean; therapist2_called: boolean;
+    local_price: boolean;
   }>) => void;
   /** datalist ids */
   treatmentList: string; therapistList: string; idPrefix: string;
@@ -426,6 +449,31 @@ export function TherapistTreatments({
             <Plus className="h-3.5 w-3.5 mr-1" /> Agregar tratamiento de {t2} ({his.length} de {MAX_TREATMENTS_PER_THERAPIST})
           </Button>
         )}
+      </div>
+
+      <div className="space-y-1 border-t border-border/60 pt-3">
+        <label htmlFor={`${idPrefix}-local`} className="flex items-center gap-2 text-sm font-medium cursor-pointer select-none">
+          <input
+            id={`${idPrefix}-local`}
+            type="checkbox"
+            checked={localPrice}
+            onChange={(e) => {
+              const on = e.target.checked;
+              onChange({
+                local_price: on,
+                charge_amount: localPriceAmount(charge, on),
+                extra_treatments: extras.map((x) => ({ ...x, amount: localPriceAmount(x.amount, on) })),
+              });
+            }}
+            className="h-4 w-4 accent-primary"
+          />
+          Precio local <span className="font-normal text-muted-foreground">(−{LOCAL_DISCOUNT_PCT}%)</span>
+        </label>
+        <p className="text-[11px] text-muted-foreground">
+          {localPrice
+            ? <>Cada Cobrar ya tiene el −{LOCAL_DISCOUNT_PCT}%. En Contabilidad pasa tal cual (sin quitar IVA) y queda como Local. Si lo desmarcas, vuelven los precios normales.</>
+            : <>Márcalo si el cliente paga precio local: cada Cobrar baja {LOCAL_DISCOUNT_PCT}% (ej. 232 → 150.80).</>}
+        </p>
       </div>
     </div>
   );

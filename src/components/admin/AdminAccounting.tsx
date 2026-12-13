@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import {
   type AccountingEntry, type AccountingListItem, type Asset, type ExpenseItem, type MonthSetting, MONTHS_ES, type Purchase,
-  entriesToCsv, hotelCommission, hwcAmount, incomeRow, listIndex, money, normName, parseNumber, rowPoints, therapistCommission, totalsOf,
+  ACCOUNTING_ENTRY_COLUMNS, entriesToCsv, hotelCommission, periodRange, hwcAmount, incomeRow, listIndex, money, normName, parseNumber, rowPoints, therapistCommission, totalsOf,
 } from "@/lib/accounting";
 import { AccountingReports } from "@/components/admin/accounting/AccountingReports";
 import { AccountingLists } from "@/components/admin/accounting/AccountingLists";
@@ -32,8 +32,7 @@ const ASSETS = -3;   // "Equipos" (depreciation)
 const TEXT_FIELDS = ["client", "tl", "treatment", "location", "therapist", "hotel", "notes"] as const;
 type TextField = (typeof TEXT_FIELDS)[number];
 
-const ENTRY_COLUMNS =
-  "id, year, month, client, tl, treatment, location, entry_date, cost, therapist, therapist_pct, therapist_amount, therapist_paid, hotel, hotel_pct, hotel_amount, notes, points, created_at, source_entry_id, source_booking_id";
+const ENTRY_COLUMNS = ACCOUNTING_ENTRY_COLUMNS;
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
 
@@ -438,6 +437,7 @@ export function AdminAccounting() {
                   periodLabel={`${MONTHS_ES[tab - 1]} ${year}`}
                   fileStem={`contabilidad-${year}-${pad2(tab)}`}
                   onFilter={showRowsOf}
+                  defaultRange={periodRange(year, tab)}
                 />
               ) : (
                 <>
@@ -656,7 +656,7 @@ function YearSummary({
 
       <div className="space-y-3">
         <h3 className="font-heading text-lg font-medium text-foreground">Reportes de {year}</h3>
-        <AccountingReports entries={entries} lists={lists} periodLabel={`Todo ${year}`} fileStem={`contabilidad-${year}`} />
+        <AccountingReports entries={entries} lists={lists} periodLabel={`Todo ${year}`} fileStem={`contabilidad-${year}`} defaultRange={periodRange(year, null)} />
       </div>
 
       <div className="flex justify-end">

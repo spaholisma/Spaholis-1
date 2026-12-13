@@ -28,6 +28,7 @@ export type Database = {
           blocks_availability: boolean
           is_all_day: boolean
           is_offsite: boolean
+          local_price: boolean
           notes: string | null
           offsite_location: string | null
           recurrence: string
@@ -75,6 +76,7 @@ export type Database = {
           blocks_availability?: boolean
           is_all_day?: boolean
           is_offsite?: boolean
+          local_price?: boolean
           notes?: string | null
           offsite_location?: string | null
           recurrence?: string
@@ -122,6 +124,7 @@ export type Database = {
           blocks_availability?: boolean
           is_all_day?: boolean
           is_offsite?: boolean
+          local_price?: boolean
           notes?: string | null
           offsite_location?: string | null
           recurrence?: string

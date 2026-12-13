@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import {
   type AccountingEntry, type AccountingListItem, hotelReport, listIndex, money, rowPoints, therapistReport, totalsOf, treatmentReport,
 } from "@/lib/accounting";
+import { TherapistPointsCalc } from "@/components/admin/accounting/TherapistPointsCalc";
 
 // The reports the Excel kept in its summary sheets ("Vendor Commissions",
 // "Staff" + "puntos terap", "Treatments") — here worked out from EVERY row of
@@ -30,7 +31,7 @@ const pctLabel = (pcts: number[]) =>
   pcts.length === 0 ? "—" : pcts.length === 1 ? `${pcts[0]}%` : `${pcts[0]}–${pcts[pcts.length - 1]}%`;
 
 export function AccountingReports({
-  entries, lists, periodLabel, fileStem, onFilter,
+  entries, lists, periodLabel, fileStem, onFilter, defaultRange,
 }: {
   entries: AccountingEntry[];
   lists: AccountingListItem[];
@@ -38,6 +39,8 @@ export function AccountingReports({
   fileStem: string;
   /** Show the rows of one name (hotel / therapist / treatment), when the period is a month. */
   onFilter?: (text: string) => void;
+  /** The dates "Cálculo de Pts" starts with (the period shown). */
+  defaultRange?: { from: string; to: string };
 }) {
   const [kind, setKind] = useState<Kind>("hotels");
   const treatmentOf = useMemo(() => listIndex(lists, "treatment"), [lists]);
@@ -247,6 +250,9 @@ export function AccountingReports({
           </table>
         )}
       </div>
+      {kind === "therapists" && defaultRange && (
+        <TherapistPointsCalc key={`${defaultRange.from}_${defaultRange.to}`} lists={lists} defaultRange={defaultRange} />
+      )}
       {kind === "treatments" && treatments.some((c) => c.category === "Sin categoría") && (
         <p className="font-body text-xs text-amber-700">
           “Sin categoría”: tratamientos escritos con un nombre que no está en Listas → Tratamientos. Agrégalos allí con su categoría (o corrige el nombre en la fila) y pasan a su categoría.
