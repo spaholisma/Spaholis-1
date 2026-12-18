@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import {
-  idDocumentProblem, localApplies, missingId, type IdDocument, type IdDocumentType,
+  idDocumentProblem, localApplies, missingId, normalizeCrCedula, type IdDocument, type IdDocumentType,
 } from "@/lib/localDiscount";
 
 /** Said plainly above the pay button: what is missing from the ID. */
@@ -22,9 +22,9 @@ export function MissingIdNotice({ doc, couponApplied = false }: { doc: IdDocumen
  * except with a coupon applied (`optional`): then it may be left empty.
  *
  * Which one it is, the student says — a US passport has 9 digits too, so the
- * number alone cannot tell. With a teacher who has a local discount, a
- * cédula shows "Local discount applied" at once; anything else shows nothing
- * and the price stays as it is.
+ * number alone cannot tell. With a local discount on, a Quepos local's
+ * cédula (it starts with 6) shows "Local discount applied" at once; any other
+ * cédula says the discount is only for Quepos locals, and the price stays.
  */
 export function IdDocumentField({
   value, onChange, localPct = 0, teacherFirst, idPrefix = "id-doc", className, showMissing = false, optional = false,
@@ -49,6 +49,8 @@ export function IdDocumentField({
   const problem = idDocumentProblem(value);
   const local = localApplies(value, localPct);
   const cedula = value.type === "cr_cedula";
+  // A whole cédula that is not a Quepos local's (it does not start with 6).
+  const notLocal = cedula && localPct > 0 && !local && normalizeCrCedula(value.number) != null;
   const noType = showMissing && !optional && !value.type;
   const noNumber = showMissing && !optional && !!value.type && !value.number.trim();
   return (
@@ -62,7 +64,7 @@ export function IdDocumentField({
         <p className="font-body text-[11px] text-muted-foreground">
           {t("idDocument.optionalWhy", {
             pct: localPct,
-            defaultValue: "Not needed with your coupon. A Costa Rican cédula gives the {{pct}}% local discount instead of the coupon — the two don't add up.",
+            defaultValue: "Not needed with your coupon. A Quepos local's cédula (starting with 6) gives the {{pct}}% local discount instead of the coupon — the two don't add up.",
           })}
         </p>
       )}
@@ -96,8 +98,8 @@ export function IdDocumentField({
             : t("idDocument.otherNumber", { defaultValue: "Passport or ID number" })}
           placeholder={cedula
             ? optional
-              ? t("idDocument.cedulaPlaceholderOptional", { defaultValue: "Cédula number (e.g. 1-0234-0567)" })
-              : t("idDocument.cedulaPlaceholder", { defaultValue: "Cédula number * (e.g. 1-0234-0567)" })
+              ? t("idDocument.cedulaPlaceholderOptional", { defaultValue: "Cédula number (e.g. 6-0234-0567)" })
+              : t("idDocument.cedulaPlaceholder", { defaultValue: "Cédula number * (e.g. 6-0234-0567)" })
             : optional
               ? t("idDocument.otherPlaceholderOptional", { defaultValue: "Passport or ID number" })
               : t("idDocument.otherPlaceholder", { defaultValue: "Passport or ID number *" })}
@@ -120,8 +122,15 @@ export function IdDocumentField({
       {problem && (
         <p className="font-body text-[11px] text-destructive">
           {problem === "cedula"
-            ? t("idDocument.cedulaProblem", { defaultValue: "A Costa Rican cédula has 9 digits, e.g. 1-0234-0567." })
+            ? t("idDocument.cedulaProblem", { defaultValue: "A Costa Rican cédula has 9 digits, e.g. 6-0234-0567." })
             : t("idDocument.otherProblem", { defaultValue: "Please type the passport or ID number (letters and digits)." })}
+        </p>
+      )}
+      {cedula && localPct > 0 && !local && (
+        <p className="font-body text-[11px] text-muted-foreground" role={notLocal ? "status" : undefined}>
+          {notLocal
+            ? t("idDocument.notLocal", { pct: localPct, defaultValue: "The {{pct}}% local discount is only for Quepos locals (cédula starting with 6) — your price stays the same." })
+            : t("idDocument.localRule", { pct: localPct, defaultValue: "{{pct}}% local discount for Quepos locals — cédula starting with 6." })}
         </p>
       )}
       {local && (
@@ -129,7 +138,7 @@ export function IdDocumentField({
           <BadgeCheck className="h-4 w-4 shrink-0 text-spa-sage mt-0.5" />
           <p className="font-body text-xs text-foreground">
             <strong>{t("idDocument.localApplied", { pct: localPct, defaultValue: "Local discount applied — {{pct}}% off" })}</strong>{" "}
-            {t("idDocument.localAppliedWhy", { defaultValue: "for having a Costa Rican cédula." })}{" "}
+            {t("idDocument.localAppliedWhy", { defaultValue: "for being a Quepos local (cédula starting with 6)." })}{" "}
             {t("idDocument.bringIt", {
               name: teacherFirst || t("idDocument.yourTeacher", { defaultValue: "your teacher" }),
               defaultValue: "Bring it with you: {{name}} may ask to see it in class.",

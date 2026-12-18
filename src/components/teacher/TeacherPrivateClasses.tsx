@@ -205,7 +205,7 @@ export function TeacherPrivateClasses({ teacherId, teacherName, choices = [] }: 
                   {r.local_discount && (
                     <p className="flex items-center gap-1.5 font-body text-xs text-spa-sage">
                       <BadgeCheck className="h-3.5 w-3.5 shrink-0" />
-                      Local discount — Costa Rican cédula. Please check it in class.
+                      Local discount — Quepos local (cédula starting with 6). Please check it in class.
                     </p>
                   )}
                   {r.coupon_code && (
@@ -542,7 +542,7 @@ export function PrivateSessionDialog({ slot, onOpenChange, onChanged }: {
               {row.local_discount && (
                 <p className="flex items-center gap-1.5 pl-6 font-body text-xs text-spa-sage">
                   <BadgeCheck className="h-3.5 w-3.5 shrink-0" />
-                  Local discount — Costa Rican cédula. Please check it in class.
+                  Local discount — Quepos local (cédula starting with 6). Please check it in class.
                 </p>
               )}
               {row.coupon_code && (

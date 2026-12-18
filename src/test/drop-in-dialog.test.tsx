@@ -123,14 +123,14 @@ describe("drop-in: book and pay online", () => {
     type(byPlaceholder(body, "Phone"), "+50688887777");
     const cedula = Array.from(body.querySelectorAll('[role="radio"]')).find((b) => b.textContent === "Costa Rican cédula")!;
     act(() => { (cedula as HTMLElement).click(); });
-    type(byPlaceholder(body, "Cédula number"), "1-0234-0567");
+    type(byPlaceholder(body, "Cédula number"), "6-0234-0567");
     // Holis' local discount on the screen; the server prices it again.
     expect(body.textContent).toMatch(/Local discount applied — 40% off/);
     expect(body.textContent).toMatch(/Total\$13\.8/);
     expect(paypal.body!()).toEqual({
       kind: "class", schedule_id: "s1",
       guest_name: "Ana Pérez", guest_email: "ana@example.com", guest_phone: "+50688887777",
-      coupon_code: null, id_document: "1-0234-0567", id_document_type: "cr_cedula",
+      coupon_code: null, id_document: "6-0234-0567", id_document_type: "cr_cedula",
       quantity: 1, participant_names: ["Ana Pérez"], pay_teacher: false,
     });
 

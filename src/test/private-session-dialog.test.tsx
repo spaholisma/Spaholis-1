@@ -22,7 +22,7 @@ const request = {
   kind_title: "Private Class", people: 1, class_title: "Cardio Vascular Breathwork",
   preferred: "Wednesday morning", status: "scheduled", note: "Bring a mat",
   quoted_price: 36, list_price: 60, local_discount: true, coupon_code: null,
-  id_document: "1-0234-0567", id_document_type: "cr_cedula",
+  id_document: "6-0234-0567", id_document_type: "cr_cedula",
   location_label: "Holis Wellness Studio", location_address: null,
   session_id: "ps1", session_starts_at: "2026-10-14T16:30:00Z", session_minutes: 60,
 };
@@ -65,8 +65,8 @@ describe("her private class, opened from the calendar", () => {
     expect(text).toMatch(/Private Class · Cardio Vascular Breathwork/);
     expect(text).toMatch(/\$36/);
     expect(text).toMatch(/instead of/);
-    expect(text).toMatch(/Local discount — Costa Rican cédula/);
-    expect(text).toMatch(/Costa Rican cédula 1-0234-0567/);
+    expect(text).toMatch(/Local discount — Quepos local \(cédula starting with 6\)/);
+    expect(text).toMatch(/Costa Rican cédula 6-0234-0567/);
     expect(text).toMatch(/They first asked for: Wednesday morning/);
     expect(text).toMatch(/Your note: Bring a mat/);
     expect((body.querySelector('a[href^="mailto:"]') as HTMLAnchorElement).href).toMatch(/^mailto:guest@example\.com/);

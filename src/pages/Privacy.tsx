@@ -27,8 +27,8 @@ export default function Privacy() {
           <p>
             When you buy a teacher's pass, pay for a class or event online, or ask
             for a private class, we also ask for your ID number — a Costa Rican
-            cédula or a passport / other ID. A Costa Rican cédula gets the
-            teacher's local discount. Your ID is kept with that booking or pass and
+            cédula or a passport / other ID. A Quepos local's cédula (starting
+            with 6) gets the local discount. Your ID is kept with that booking or pass and
             shared only with your teacher and the Holis team, who may ask to see the
             cédula in class.
           </p>

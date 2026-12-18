@@ -500,7 +500,7 @@ export function AdminTeachersManager() {
                         {TEACHER_PANEL_ENABLED ? (
                         <>
                         <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground pt-2">
-                          Local discount (Costa Rican cédula)
+                          Local discount (Quepos locals — cédula starting with 6)
                         </p>
                         <div className="flex items-center gap-2">
                           <Input type="number" min={0} max={100} step={1}
@@ -514,13 +514,13 @@ export function AdminTeachersManager() {
                           <span className="text-xs text-muted-foreground">% off</span>
                         </div>
                         <p className="text-[11px] text-muted-foreground -mt-1">
-                          Students with a Costa Rican cédula pay this much less for her passes, her classes and events paid
+                          Quepos locals (cédula starting with 6) pay this much less for her passes, her classes and events paid
                           online, and her private classes. 0 = no local discount. Her coupons do not add to it.
                         </p>
                         </>
                         ) : (
                           <p className="text-[11px] text-muted-foreground pt-2">
-                            Local discount (Costa Rican cédula): set once for the whole studio in <strong>Coupons</strong>.
+                            Local discount (Quepos locals — cédula starting with 6): set once for the whole studio in <strong>Coupons</strong>.
                           </p>
                         )}
 

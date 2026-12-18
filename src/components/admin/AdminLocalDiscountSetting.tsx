@@ -9,7 +9,7 @@ import { clampPct } from "@/lib/localDiscount";
 const sb = supabase as any;
 
 /**
- * The studio's local discount for a Costa Rican cédula — one setting for all
+ * The studio's local discount for Quepos locals (a cédula starting with 6) — one setting for all
  * classes, drop-ins, passes and private classes paid online. 0 switches it off.
  * (It used to be set per teacher; Holis runs it now.)
  */
@@ -34,7 +34,7 @@ export function AdminLocalDiscountSetting() {
     setSaving(false);
     if (error) { toast.error(error.message); return; }
     setSaved(v); setPct(String(v));
-    toast.success(v > 0 ? `Local discount: ${v}% with a Costa Rican cédula` : "Local discount switched off");
+    toast.success(v > 0 ? `Local discount: ${v}% for Quepos locals (cédula starting with 6)` : "Local discount switched off");
   };
 
   return (
@@ -43,10 +43,11 @@ export function AdminLocalDiscountSetting() {
         <div className="flex min-w-0 items-start gap-3">
           <BadgeCheck className="mt-0.5 h-5 w-5 shrink-0 text-spa-sage" />
           <div className="min-w-0">
-            <h3 className="font-heading text-base font-medium text-foreground">Local discount — Costa Rican cédula</h3>
+            <h3 className="font-heading text-base font-medium text-foreground">Local discount — Quepos locals (cédula starting with 6)</h3>
             <p className="mt-0.5 font-body text-xs text-muted-foreground">
-              Taken off classes, drop-ins, passes and private classes when a guest pays online with a valid
-              Costa Rican cédula. A coupon never adds to it. 0 = no local discount.
+              Taken off classes, drop-ins, passes and private classes when a guest pays online with a Costa Rican
+              cédula that starts with 6 (Quepos locals). Other cédulas pay the normal price. A coupon never adds to it.
+              0 = no local discount.
             </p>
           </div>
         </div>

@@ -472,7 +472,7 @@ export function TherapistTreatments({
         <p className="text-[11px] text-muted-foreground">
           {localPrice
             ? <>Cada Cobrar ya tiene el −{LOCAL_DISCOUNT_PCT}%. En Contabilidad pasa tal cual (sin quitar IVA) y queda como Local. Si lo desmarcas, vuelven los precios normales.</>
-            : <>Márcalo si el cliente paga precio local: cada Cobrar baja {LOCAL_DISCOUNT_PCT}% (ej. 232 → 150.80).</>}
+            : <>Solo para locales de Quepos (cédula que empieza con 6): cada Cobrar baja {LOCAL_DISCOUNT_PCT}% (ej. 232 → 150.80).</>}
         </p>
       </div>
     </div>

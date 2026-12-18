@@ -28,9 +28,9 @@ describe("the cédula", () => {
     expect(cedulaForPricing({ type: "other", number: "123456789" })).toBeNull();
     expect(cedulaForPricing({ type: "cr_cedula", number: "1-0234-0567" })).toBe("102340567");
     expect(localApplies({ type: "other", number: "123456789" }, 40)).toBe(false);
-    expect(localApplies({ type: "cr_cedula", number: "123456789" }, 40)).toBe(true);
-    // A teacher without a local discount: nothing changes.
-    expect(localApplies({ type: "cr_cedula", number: "123456789" }, 0)).toBe(false);
+    expect(localApplies({ type: "cr_cedula", number: "623456789" }, 40)).toBe(true);
+    // Without a local discount on: nothing changes.
+    expect(localApplies({ type: "cr_cedula", number: "623456789" }, 0)).toBe(false);
   });
 
   it("is required: a type and a number that looks right", () => {

@@ -86,7 +86,7 @@ export function paymentDetails(a: Attendee): string[] {
   }
   if (a.local_discount) {
     const off = Number(a.discount_amount) > 0 ? ` — $${Number(a.discount_amount).toFixed(2)} off` : "";
-    out.push(`Local discount (Costa Rican cédula)${off}`);
+    out.push(`Local discount (Quepos local — cédula starting with 6)${off}`);
   }
   if (a.id_document) {
     out.push(`${a.id_document_type === "cr_cedula" ? "Cédula" : "ID"}: ${a.id_document}`);
@@ -754,7 +754,7 @@ export default function TeacherPanel() {
                     <p className="font-body text-xs text-muted-foreground mb-3">
                       Give a code to your students: they type it when they buy one of your passes, book your
                       classes or events online, or ask for a private class, and the discount comes off there.
-                      A coupon does not add to the local discount (Costa Rican cédula) — when that applies, the coupon does not count.
+                      A coupon does not add to the local discount (Quepos locals — cédula starting with 6) — when that applies, the coupon does not count.
                     </p>
 
                     <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto_auto_auto] gap-2 mb-3">

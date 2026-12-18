@@ -4,7 +4,13 @@ import { supabase } from "@/integrations/supabase/client";
 const sb = supabase as any;
 
 /**
- * Local discount with a Costa Rican cédula.
+ * Local discount — only for Quepos locals.
+ *
+ * (2026-12) The discount is for locals of Quepos only, not for every Costa
+ * Rican: a cédula that starts with 6 (Puntarenas, the province Quepos is in).
+ * The number cannot say the canton, so 6 is the rule the team chose; another
+ * cédula (1-, 2-, …) is still a valid ID but pays the normal price. The same
+ * rule is is_quepos_local_cedula() in the database.
  *
  * Each teacher has her own local discount (set by the team in Admin). A
  * student who says they have a Costa Rican cédula de identidad, and types one
@@ -108,9 +114,17 @@ export function localDiscountAmount(base: number, pct: number): number {
   return round2((base * Math.min(pct, 100)) / 100);
 }
 
-/** Does the local discount apply to this student with this teacher? */
+/** The first digit of a local's cédula (6 = Puntarenas, where Quepos is). */
+export const LOCAL_CEDULA_PREFIX = "6";
+
+/** Is this a Quepos local's cédula — a valid Costa Rican cédula that starts with 6? */
+export function isQueposCedula(doc: IdDocument): boolean {
+  return cedulaForPricing(doc)?.startsWith(LOCAL_CEDULA_PREFIX) ?? false;
+}
+
+/** Does the local discount apply to this student (a Quepos local's cédula)? */
 export function localApplies(doc: IdDocument, pct: number): boolean {
-  return pct > 0 && cedulaForPricing(doc) != null;
+  return pct > 0 && isQueposCedula(doc);
 }
 
 export interface LocalDiscountRow { display_name: string; local_discount_pct: number }

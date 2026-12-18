@@ -108,16 +108,16 @@ describe("buying a teacher's pass online", () => {
     expect(JSON.stringify(paypal.body!())).not.toMatch(/price|amount/);
   });
 
-  it("a Costa Rican cédula: 'Local discount applied' and the price changes at once", () => {
+  it("a Quepos local's cédula (starts with 6): 'Local discount applied' and the price changes at once", () => {
     const body = mount(pick);
     fillContact(body);
-    giveId(body, "Costa Rican cédula", "1-0234-0567");
+    giveId(body, "Costa Rican cédula", "6-0234-0567");
     expect(body.textContent).toMatch(/Local discount applied — 40% off/);
     expect(body.textContent).toMatch(/Zhijian may ask to see it in class/);
     expect(body.textContent).toMatch(/Total\$60\.6/);
     // A coupon does not add to it: the coupon field is gone.
     expect(byPlaceholder(body, "Coupon code")).toBeNull();
-    expect(paypal.body!()).toMatchObject({ id_document: "1-0234-0567", id_document_type: "cr_cedula", coupon_code: null });
+    expect(paypal.body!()).toMatchObject({ id_document: "6-0234-0567", id_document_type: "cr_cedula", coupon_code: null });
   });
 
   it("anything that is not a cédula shows nothing and keeps the price", () => {
@@ -192,7 +192,7 @@ describe("buying a teacher's pass online", () => {
   it("signed in: the form is filled in from the account", () => {
     account.current = {
       userId: "u1", name: "Ana Pérez", email: "ana@example.com", phone: "+50688887777",
-      idDocument: "1-0234-0567", idDocumentType: "cr_cedula",
+      idDocument: "6-0234-0567", idDocumentType: "cr_cedula",
     };
     const body = mount(pick);
     expect(byPlaceholder(body, "Your name").value).toBe("Ana Pérez");
