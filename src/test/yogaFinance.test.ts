@@ -136,6 +136,7 @@ describe("Yoga Finance wiring", () => {
     expect(attendeeDefaults("PENDIENTE LOCAL")).toMatchObject({ total_price: 11, payment_status: "pending" });
     expect(attendeeDefaults("STAFF")).toEqual({ total_price: 0, payment_method: "complimentary", payment_status: "waived" });
     expect(attendeeDefaults("Local Membership")).toEqual({ total_price: 0, payment_method: "offering", payment_status: "paid" });
+    expect(attendeeDefaults("Local Member")).toEqual({ total_price: 0, payment_method: "offering", payment_status: "paid" });
     expect(attendeeDefaults("NO SHOW")).toBeNull();
     expect(attendeeDefaults(null)).toBeNull();
     expect(yogaColumnOf("paypal", "paid", 23)).toBe("PayPal");
