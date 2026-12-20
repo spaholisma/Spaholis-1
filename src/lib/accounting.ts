@@ -177,6 +177,24 @@ export function rowPoints(e: Pick<AccountingEntry, "points" | "treatment" | "cal
   return p == null ? null : num(p);
 }
 
+/** A therapist marked "no suma puntos" in Listas → Terapeutas (points = 0 there; empty = yes). */
+export const therapistSumsPoints = (item: Pick<AccountingListItem, "points"> | undefined) =>
+  item?.points == null || Number(item.points) !== 0;
+
+/**
+ * Each row's points with the lists: its treatment's, 0 for a therapist who
+ * never gets points, and whatever was typed on the row by hand first of all.
+ */
+export function pointsFromLists(lists: AccountingListItem[]) {
+  const treatmentOf = listIndex(lists, "treatment");
+  const therapistOf = listIndex(lists, "therapist");
+  return (e: Pick<AccountingEntry, "points" | "treatment" | "call_pay" | "therapist">): number | null => {
+    const p = rowPoints(e, (t) => treatmentOf(t)?.points ?? null);
+    if (e.points != null || isPayroll(e.treatment) || !normName(e.treatment)) return p;
+    return therapistSumsPoints(therapistOf(e.therapist)) ? p : 0;
+  };
+}
+
 /** Lookups by name for one kind of list. */
 export function listIndex(items: AccountingListItem[], kind: ListKind) {
   const map = new Map<string, AccountingListItem>();

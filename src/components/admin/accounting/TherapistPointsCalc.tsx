@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import {
-  ACCOUNTING_ENTRY_COLUMNS, type AccountingEntry, type AccountingListItem, isCalled, isPayroll, listIndex, money, normName, rowPoints, therapistReport,
+  ACCOUNTING_ENTRY_COLUMNS, type AccountingEntry, type AccountingListItem, isCalled, isPayroll, money, normName, pointsFromLists, therapistReport,
 } from "@/lib/accounting";
 
 // Contabilidad → Reportes → Terapeutas → "Cálculo de Pts": each therapist's
@@ -71,8 +71,7 @@ export function TherapistPointsCalc({ lists, defaultRange }: {
     return () => { alive = false; };
   }, [from, to, valid]);
 
-  const treatmentOf = useMemo(() => listIndex(lists, "treatment"), [lists]);
-  const pointsOf = useMemo(() => (e: AccountingEntry) => rowPoints(e, (t) => treatmentOf(t)?.points ?? null), [treatmentOf]);
+  const pointsOf = useMemo(() => pointsFromLists(lists), [lists]);
   const report = useMemo(
     () => therapistReport(rows, pointsOf).sort((a, b) => b.points - a.points || b.total - a.total),
     [rows, pointsOf],

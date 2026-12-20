@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Plus, Search, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
-import { type AccountingEntry, type AccountingListItem, type ListKind, normName, parseNumber } from "@/lib/accounting";
+import { type AccountingEntry, type AccountingListItem, type ListKind, normName, parseNumber, therapistSumsPoints } from "@/lib/accounting";
 import { AccountingServiceMap } from "./AccountingServiceMap";
 import { resetAccountingSuggestions } from "@/components/admin/calendar/AccountingFields";
 
@@ -18,7 +18,7 @@ const sb = supabase as any;
 
 const KINDS: { id: ListKind; label: string; help: string; column?: keyof AccountingEntry }[] = [
   { id: "treatment", label: "Tratamientos", help: "Con su categoría (para el reporte de tratamientos) y los puntos del terapeuta.", column: "treatment" },
-  { id: "therapist", label: "Terapeutas", help: "Los nombres del dropdown Terapeuta.", column: "therapist" },
+  { id: "therapist", label: "Terapeutas", help: "Los nombres del dropdown Terapeuta. Desmarca “Suma puntos” si a esa persona no se le cuentan puntos.", column: "therapist" },
   { id: "hotel", label: "Hoteles y villas", help: "Con el % de comisión de siempre: se pone solo al elegir el hotel en una fila.", column: "hotel" },
   { id: "location", label: "Lugares", help: "Dónde se hizo el tratamiento (HWC o la villa). En el Excel se escribía a mano; ahora es un dropdown.", column: "location" },
   { id: "pct", label: "Comisiones %", help: "Los % del dropdown de comisión (terapeuta y hotel)." },
@@ -156,6 +156,7 @@ export function AccountingLists({
               <th className={th}>{kind === "pct" ? "%" : "Nombre"}</th>
               {kind === "treatment" && <th className={th}>Categoría</th>}
               {kind === "treatment" && <th className={cn(th, "text-right")}>Puntos</th>}
+              {kind === "therapist" && <th className={cn(th, "text-center")}>Suma puntos</th>}
               {kind === "hotel" && <th className={cn(th, "text-right")}>% de siempre</th>}
               {meta.column && <th className={cn(th, "text-right")}>Filas en {year ?? ""}</th>}
               <th className={cn(th, "w-12")} />
@@ -276,6 +277,17 @@ function ListRow({
             }}
             aria-label="Puntos"
             placeholder="—"
+          />
+        </td>
+      )}
+      {kind === "therapist" && (
+        <td className={cn(td, "w-28 text-center")}>
+          <input
+            type="checkbox"
+            className="h-4 w-4 accent-primary align-middle"
+            checked={therapistSumsPoints(item)}
+            onChange={(e) => onSave({ points: e.target.checked ? null : 0 })}
+            aria-label={`${item.label} suma puntos`}
           />
         </td>
       )}

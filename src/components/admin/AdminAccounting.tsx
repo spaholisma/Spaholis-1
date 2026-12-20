@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import {
   type AccountingEntry, type AccountingListItem, type Asset, type ExpenseItem, type MonthSetting, MONTHS_ES, type Purchase,
-  ACCOUNTING_ENTRY_COLUMNS, entriesToCsv, hotelCommission, periodRange, hwcAmount, incomeRow, isCalled, listIndex, money, normName, parseNumber, rowPoints, therapistCommission, totalsOf,
+  ACCOUNTING_ENTRY_COLUMNS, entriesToCsv, hotelCommission, periodRange, hwcAmount, incomeRow, isCalled, listIndex, money, normName, parseNumber, pointsFromLists, therapistCommission, therapistSumsPoints, totalsOf,
 } from "@/lib/accounting";
 import { AccountingReports } from "@/components/admin/accounting/AccountingReports";
 import { AccountingLists } from "@/components/admin/accounting/AccountingLists";
@@ -199,10 +199,7 @@ export function AdminAccounting() {
     }
   }, [year]);
 
-  const pointsOf = useCallback(
-    (e: AccountingEntry) => rowPoints(e, (t) => known.treatment(t)?.points ?? null),
-    [known],
-  );
+  const pointsOf = useMemo(() => pointsFromLists(lists), [lists]);
 
   const saveRow = useCallback(async (id: string, patch: Partial<AccountingEntry>) => {
     let before: AccountingEntry | undefined;
@@ -831,7 +828,8 @@ function EntryRow({
           inputMode="decimal"
           placeholder={points == null ? "—" : String(points)}
           title={entry.points != null ? "Puntos escritos a mano (bórralos para usar los automáticos)"
-            : isCalled(entry) ? `${entry.call_pay === "out" ? "Out Call" : "On Call"}: no suma puntos` : "Puntos del tratamiento (Listas → Tratamientos)"}
+            : isCalled(entry) ? `${entry.call_pay === "out" ? "Out Call" : "On Call"}: no suma puntos`
+            : !therapistSumsPoints(known.therapist(entry.therapist)) ? `${entry.therapist} no suma puntos (Listas → Terapeutas)` : "Puntos del tratamiento (Listas → Tratamientos)"}
           value={shown("points")} onFocus={() => setFocus("points")}
           onChange={set("points")}
           onBlur={commitNumber("points")}

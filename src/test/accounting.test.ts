@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
-  type AccountingEntry, type Asset, rowPoints, type ExpenseItem, type Purchase, assetMonthly, assetYearly, colones, equipmentMonthly,
+  type AccountingEntry, type Asset, rowPoints, pointsFromLists, type ExpenseItem, type Purchase, assetMonthly, assetYearly, colones, equipmentMonthly,
   evalAmount, incomeRow, purchaseUsd, entriesToCsv, hotelCommission, hotelReport, hwcAmount, isPayroll, money, normName, parseNumber,
   therapistCommission, therapistReport, totalsOf, treatmentReport,
 } from "@/lib/accounting";
@@ -264,6 +264,18 @@ describe("Contabilidad points and places, as the Excel rows", () => {
       row({ therapist: "Jenny", treatment: "Couples 60 min", cost: 100, call_pay: "normal" }),
     ], (e) => rowPoints(e, list))[0];
     expect(r).toMatchObject({ services: 2, points: 1, missingPoints: 0, treatmentCommission: 45 });
+  });
+
+  it("a therapist marked 'no suma puntos' (Listas) gets 0; the others and typed figures stay", () => {
+    const item = (kind: string, label: string, points: number | null) => ({ id: label, kind, label, points, category: null, default_pct: null, sort_order: 1, active: true }) as any;
+    const of = pointsFromLists([item("treatment", "Share the Magic", 3), item("therapist", "Ashley", 0), item("therapist", "Jenny", null)]);
+    expect(of(row({ therapist: "Ashley ", treatment: "Share the Magic" }))).toBe(0);
+    expect(of(row({ therapist: "Ashley", treatment: "Something new" }))).toBe(0);
+    expect(of(row({ therapist: "Ashley", treatment: "Share the Magic", points: 1 }))).toBe(1);
+    expect(of(row({ therapist: "Ashley", treatment: "Salary" }))).toBeNull();
+    expect(of(row({ therapist: "Jenny", treatment: "Share the Magic" }))).toBe(3);
+    expect(of(row({ therapist: "Jenny", treatment: "Share the Magic", call_pay: "on" }))).toBe(0);
+    expect(of(row({ therapist: "Someone else", treatment: "Share the Magic" }))).toBe(3);
   });
 
   it("the CSV has the points", () => {
