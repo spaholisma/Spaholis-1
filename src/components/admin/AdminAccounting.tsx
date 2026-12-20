@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import {
   type AccountingEntry, type AccountingListItem, type Asset, type ExpenseItem, type MonthSetting, MONTHS_ES, type Purchase,
-  ACCOUNTING_ENTRY_COLUMNS, entriesToCsv, hotelCommission, periodRange, hwcAmount, incomeRow, listIndex, money, normName, parseNumber, rowPoints, therapistCommission, totalsOf,
+  ACCOUNTING_ENTRY_COLUMNS, entriesToCsv, hotelCommission, periodRange, hwcAmount, incomeRow, isCalled, listIndex, money, normName, parseNumber, rowPoints, therapistCommission, totalsOf,
 } from "@/lib/accounting";
 import { AccountingReports } from "@/components/admin/accounting/AccountingReports";
 import { AccountingLists } from "@/components/admin/accounting/AccountingLists";
@@ -219,8 +219,10 @@ export function AdminAccounting() {
     const today = new Date();
     const inThisMonth = today.getFullYear() === year && today.getMonth() + 1 === tab;
     const base = copyOf
-      // A copy is the team's own row: it does not follow the agenda.
-      ? (({ id: _id, created_at: _c, source_entry_id: _se, source_booking_id: _sb, ...rest }) => rest)(copyOf)
+      // A copy is the team's own row: it does not follow the agenda (but keeps
+      // the 0 points of an On Call / Out Call).
+      ? (({ id: _id, created_at: _c, source_entry_id: _se, source_booking_id: _sb, call_pay: _cp, ...rest }) => rest)(
+          isCalled(copyOf) && copyOf.points == null ? { ...copyOf, points: 0 } : copyOf)
       : {
           year, month: tab,
           entry_date: `${year}-${pad2(tab)}-${pad2(inThisMonth ? today.getDate() : 1)}`,
@@ -828,7 +830,8 @@ function EntryRow({
           className={cn(numCell, entry.points != null ? "font-semibold" : "placeholder:text-foreground/70")}
           inputMode="decimal"
           placeholder={points == null ? "—" : String(points)}
-          title={entry.points != null ? "Puntos escritos a mano (bórralos para usar los del tratamiento)" : "Puntos del tratamiento (Listas → Tratamientos)"}
+          title={entry.points != null ? "Puntos escritos a mano (bórralos para usar los automáticos)"
+            : isCalled(entry) ? `${entry.call_pay === "out" ? "Out Call" : "On Call"}: no suma puntos` : "Puntos del tratamiento (Listas → Tratamientos)"}
           value={shown("points")} onFocus={() => setFocus("points")}
           onChange={set("points")}
           onBlur={commitNumber("points")}

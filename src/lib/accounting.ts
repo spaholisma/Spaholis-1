@@ -34,12 +34,14 @@ export interface AccountingEntry {
   /** Set when the row came from the agenda (it follows that entry / booking). */
   source_entry_id?: string | null;
   source_booking_id?: string | null;
+  /** From the agenda: 'on' / 'out' = this therapist was called outside hours, 'normal' = not. */
+  call_pay?: string | null;
   created_at?: string;
 }
 
 /** The columns every Contabilidad screen reads. */
 export const ACCOUNTING_ENTRY_COLUMNS =
-  "id, year, month, client, tl, treatment, location, entry_date, cost, therapist, therapist_pct, therapist_amount, therapist_paid, hotel, hotel_pct, hotel_amount, notes, points, created_at, source_entry_id, source_booking_id";
+  "id, year, month, client, tl, treatment, location, entry_date, cost, therapist, therapist_pct, therapist_amount, therapist_paid, hotel, hotel_pct, hotel_amount, notes, points, created_at, source_entry_id, source_booking_id, call_pay:source_snapshot->>pay";
 
 /** First and last day (yyyy-MM-dd) of a month, or of the whole year when month is null. */
 export function periodRange(year: number, month: number | null): { from: string; to: string } {
@@ -163,11 +165,14 @@ export const normName = (s: string | null | undefined) =>
 /**
  * A row's therapist points, like the Excel's column P: its own figure if one
  * was typed, else the points of its treatment in "puntos terap" (Listas →
- * Tratamientos). Salaries and commission payouts have none.
+ * Tratamientos). Salaries and commission payouts have none. On Call / Out Call
+ * (marked in the agenda) gives 0: that therapist is paid 40% / 45% instead.
  */
-export function rowPoints(e: Pick<AccountingEntry, "points" | "treatment">, treatmentPoints: (t: string | null) => number | null | undefined): number | null {
+export const isCalled = (e: Pick<AccountingEntry, "call_pay">) => e.call_pay === "on" || e.call_pay === "out";
+export function rowPoints(e: Pick<AccountingEntry, "points" | "treatment" | "call_pay">, treatmentPoints: (t: string | null) => number | null | undefined): number | null {
   if (e.points != null) return num(e.points);
   if (isPayroll(e.treatment) || !normName(e.treatment)) return null;
+  if (isCalled(e)) return 0;
   const p = treatmentPoints(e.treatment);
   return p == null ? null : num(p);
 }

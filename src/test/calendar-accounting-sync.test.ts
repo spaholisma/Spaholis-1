@@ -89,9 +89,9 @@ describe("Agenda → Contabilidad: the screens", () => {
 
   it("Contabilidad marks rows from the agenda, and a copy of one is the team's own", () => {
     const a = read("src/components/admin/AdminAccounting.tsx");
-    expect(read("src/lib/accounting.ts")).toContain("source_entry_id, source_booking_id\";");
+    expect(read("src/lib/accounting.ts")).toContain("source_entry_id, source_booking_id, call_pay:source_snapshot->>pay\";");
     expect(a).toContain("const ENTRY_COLUMNS = ACCOUNTING_ENTRY_COLUMNS;");
-    expect(a).toContain("source_entry_id: _se, source_booking_id: _sb, ...rest");
+    expect(a).toContain("source_entry_id: _se, source_booking_id: _sb, call_pay: _cp, ...rest");
     expect(a).toContain('txt("client", "acc-clients", firstRef)');
   });
 });

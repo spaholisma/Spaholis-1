@@ -236,6 +236,7 @@ export function AccountingFields({
         <strong className="text-foreground">N/A</strong> = lo normal: no se llamó a nadie fuera de horario, cada terapeuta va con su % de siempre.{" "}
         <strong className="text-foreground">On Call</strong> = se llamó al terapeuta fuera de horario y hace el tratamiento aquí en el Spa (<strong className="text-foreground">{ON_CALL_PCT}%</strong>).{" "}
         <strong className="text-foreground">Out Call</strong> = fuera de horario y fuera del Spa (<strong className="text-foreground">{OUT_CALL_PCT}%</strong>).{" "}
+        On Call y Out Call <strong className="text-foreground">no suman puntos</strong> al terapeuta que se llamó.{" "}
         Si son 2 terapeutas y solo se llamó a uno, desmarca al otro.
       </p>
       <datalist id={`${idPrefix}-therapists`}>{suggestions.therapist.map((v) => <option key={v} value={v} />)}</datalist>

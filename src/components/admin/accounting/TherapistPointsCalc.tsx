@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import {
-  ACCOUNTING_ENTRY_COLUMNS, type AccountingEntry, type AccountingListItem, isPayroll, listIndex, money, normName, rowPoints, therapistReport,
+  ACCOUNTING_ENTRY_COLUMNS, type AccountingEntry, type AccountingListItem, isCalled, isPayroll, listIndex, money, normName, rowPoints, therapistReport,
 } from "@/lib/accounting";
 
 // Contabilidad → Reportes → Terapeutas → "Cálculo de Pts": each therapist's
@@ -119,7 +119,7 @@ export function TherapistPointsCalc({ lists, defaultRange }: {
         </Button>
       </div>
       <p className="font-body text-xs text-muted-foreground">
-        Elige de qué fecha a qué fecha y ve cuántos puntos tuvo cada terapeuta en esos días, con todos sus datos. Puede cruzar meses (ej. 29 nov – 13 dic). Toca un nombre para ver sus tratamientos.
+        Elige de qué fecha a qué fecha y ve cuántos puntos tuvo cada terapeuta en esos días, con todos sus datos. On Call y Out Call no suman puntos. Puede cruzar meses (ej. 29 nov – 13 dic). Toca un nombre para ver sus tratamientos.
       </p>
 
       <div className="grid grid-cols-2 gap-2 sm:flex sm:items-end sm:gap-3">
@@ -195,6 +195,7 @@ export function TherapistPointsCalc({ lists, defaultRange }: {
                                     <span className="text-muted-foreground">{e.client || ""}</span>
                                     <span className="ml-auto tabular-nums">
                                       {p == null ? <span className="text-amber-600">sin puntos</span> : <>{p} pt{p === 1 ? "" : "s"}</>}
+                                      {isCalled(e) && <span className="text-muted-foreground"> ({e.call_pay === "out" ? "Out Call" : "On Call"})</span>}
                                       <span className="text-muted-foreground"> · {money(Number(e.cost) || 0)}</span>
                                     </span>
                                   </li>

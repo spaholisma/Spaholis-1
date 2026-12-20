@@ -253,6 +253,19 @@ describe("Contabilidad points and places, as the Excel rows", () => {
     expect(rowPoints(row({ treatment: "Salary" }), list)).toBeNull();
   });
 
+  it("On Call / Out Call give no points; normal hours do; a figure typed by hand wins", () => {
+    expect(rowPoints(row({ treatment: "Share the Magic", call_pay: "on" }), list)).toBe(0);
+    expect(rowPoints(row({ treatment: "Share the Magic", call_pay: "out" }), list)).toBe(0);
+    expect(rowPoints(row({ treatment: "Share the Magic", call_pay: "normal" }), list)).toBe(3);
+    expect(rowPoints(row({ treatment: "Share the Magic", call_pay: "out", points: 2 }), list)).toBe(2);
+    // Not counted as "treatment without points" in the report; service and commission stay.
+    const r = therapistReport([
+      row({ therapist: "Jenny", treatment: "Couples 60 min", cost: 100, therapist_pct: 45, call_pay: "out" }),
+      row({ therapist: "Jenny", treatment: "Couples 60 min", cost: 100, call_pay: "normal" }),
+    ], (e) => rowPoints(e, list))[0];
+    expect(r).toMatchObject({ services: 2, points: 1, missingPoints: 0, treatmentCommission: 45 });
+  });
+
   it("the CSV has the points", () => {
     const csv = entriesToCsv([row({ treatment: "Share the Magic", cost: 260 })], (e) => rowPoints(e, list));
     expect(csv.split("\r\n")[0]).toContain("Terapeuta,Puntos,");
