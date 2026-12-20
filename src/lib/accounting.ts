@@ -280,6 +280,20 @@ export function therapistReport(entries: AccountingEntry[], pointsOf: (e: Accoun
     .sort((a, b) => b.total - a.total || b.sales - a.sales);
 }
 
+/**
+ * The therapists' table with the lists: whoever doesn't sum points (Listas →
+ * Terapeutas: Ashley, Dila) shows only her services — no money, and none of it
+ * in the totals — after the others. Only these tables: the sheet is not touched.
+ */
+export function therapistTable(entries: AccountingEntry[], lists: AccountingListItem[]): (TherapistReportRow & { onlyServices: boolean })[] {
+  const of = listIndex(lists, "therapist");
+  return therapistReport(entries, pointsFromLists(lists))
+    .map((r) => (therapistSumsPoints(of(r.name))
+      ? { ...r, onlyServices: false }
+      : { ...r, onlyServices: true, points: 0, sales: 0, treatmentCommission: 0, salary: 0, payrollCommission: 0, total: 0, missingPoints: 0 }))
+    .sort((a, b) => Number(a.onlyServices) - Number(b.onlyServices));
+}
+
 export interface TreatmentReportRow { name: string; services: number; sales: number; hwc: number }
 export interface TreatmentCategory { category: string; rows: TreatmentReportRow[]; services: number; sales: number; hwc: number }
 

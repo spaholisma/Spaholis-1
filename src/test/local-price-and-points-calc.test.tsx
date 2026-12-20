@@ -106,6 +106,23 @@ describe("Cálculo de Pts", () => {
     expect(within(table).getByText("05/12/2026")).toBeTruthy();
   });
 
+  it("a therapist who doesn't sum points shows only her services, and no money in the totals", async () => {
+    rows = [
+      row({ id: "1", therapist: "Jenny", cost: 100, therapist_pct: 10 }),
+      row({ id: "2", therapist: "Ashley", cost: 200, therapist_pct: 40, treatment: "Somato Awareness System 120" }),
+    ];
+    const noPts = [...lists, { id: "c", kind: "therapist", label: "Ashley", points: 0 }] as unknown as AccountingListItem[];
+    render(<TherapistPointsCalc lists={noPts} defaultRange={{ from: "2026-12-01", to: "2026-12-31" }} />);
+    const table = await screen.findByRole("table");
+    const ashley = (await within(table).findByRole("button", { name: /Ashley/ })).closest("tr")!;
+    const text = (tr: Element) => within(tr as HTMLElement).getAllByRole("cell").slice(1).map((c) => c.textContent);
+    expect(text(ashley)).toEqual(["—", "1", "—", "—", "—", "—", "—"]);
+    expect(text(table.querySelector("tfoot tr")!)).toEqual(["1", "2", "$100", "$10", "$0", "$0", "$10"]);
+    fireEvent.click(within(table).getByRole("button", { name: /Ashley/ }));
+    expect(within(table).getByText("Somato Awareness System 120")).toBeTruthy();
+    expect(within(table).queryByText(/\$200/)).toBeNull();
+  });
+
   it("asks for valid dates when Desde is after Hasta", () => {
     render(<TherapistPointsCalc lists={lists} defaultRange={{ from: "2026-12-01", to: "2026-12-31" }} />);
     fireEvent.change(screen.getByLabelText("Desde"), { target: { value: "2027-01-05" } });

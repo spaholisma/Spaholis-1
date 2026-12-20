@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import {
-  ACCOUNTING_ENTRY_COLUMNS, type AccountingEntry, type AccountingListItem, isCalled, isPayroll, money, normName, pointsFromLists, therapistReport,
+  ACCOUNTING_ENTRY_COLUMNS, type AccountingEntry, type AccountingListItem, isCalled, isPayroll, listIndex, money, normName, pointsFromLists, therapistSumsPoints, therapistTable,
 } from "@/lib/accounting";
 
 // Contabilidad → Reportes → Terapeutas → "Cálculo de Pts": each therapist's
@@ -72,9 +72,14 @@ export function TherapistPointsCalc({ lists, defaultRange }: {
   }, [from, to, valid]);
 
   const pointsOf = useMemo(() => pointsFromLists(lists), [lists]);
+  // Ashley, Dila: only their services (see therapistTable).
+  const onlyServices = useMemo(() => {
+    const of = listIndex(lists, "therapist");
+    return (name: string | null) => !therapistSumsPoints(of(name));
+  }, [lists]);
   const report = useMemo(
-    () => therapistReport(rows, pointsOf).sort((a, b) => b.points - a.points || b.total - a.total),
-    [rows, pointsOf],
+    () => therapistTable(rows, lists).sort((a, b) => Number(a.onlyServices) - Number(b.onlyServices) || b.points - a.points || b.total - a.total),
+    [rows, lists],
   );
   const rowsOf = (name: string) =>
     rows.filter((e) => normName(e.therapist) === normName(name) && !isPayroll(e.treatment));
@@ -87,13 +92,13 @@ export function TherapistPointsCalc({ lists, defaultRange }: {
     const lines: unknown[][] = [
       [`Cálculo de Pts ${fmtDate(from)} – ${fmtDate(to)}`],
       ["Terapeuta", "Servicios", "Puntos", "Ventas", "Comisión por tratamientos", "Salario", "Comisión quincena", "Total"],
-      ...report.map((r) => [r.name, r.services, r.points, r.sales, r.treatmentCommission, r.salary, r.payrollCommission, r.total]),
+      ...report.map((r) => r.onlyServices ? [r.name, r.services, "", "", "", "", "", ""] : [r.name, r.services, r.points, r.sales, r.treatmentCommission, r.salary, r.payrollCommission, r.total]),
       ["TOTAL", sum((r) => r.services, 0), sum((r) => r.points, 1), sum((r) => r.sales), sum((r) => r.treatmentCommission),
         sum((r) => r.salary), sum((r) => r.payrollCommission), sum((r) => r.total)],
       [],
       ["Fecha", "Terapeuta", "Cliente", "Tratamiento", "Puntos", "Costo"],
       ...rows.filter((e) => normName(e.therapist) !== "" && !isPayroll(e.treatment))
-        .map((e) => [e.entry_date, e.therapist, e.client, e.treatment, pointsOf(e) ?? "", e.cost]),
+        .map((e) => [e.entry_date, e.therapist, e.client, e.treatment, ...(onlyServices(e.therapist) ? ["", ""] : [pointsOf(e) ?? "", e.cost])]),
     ];
     const csv = "﻿" + lines.map((r) => r.map(csvCell).join(",")).join("\r\n");
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
@@ -107,6 +112,8 @@ export function TherapistPointsCalc({ lists, defaultRange }: {
   const th = "px-3 py-2 text-left font-semibold border-b border-r border-border last:border-r-0 whitespace-nowrap";
   const td = "px-3 py-1.5 border-b border-r border-border/70 last:border-r-0";
   const tdNum = cn(td, "text-right tabular-nums whitespace-nowrap");
+
+  const none = <span className="font-normal text-muted-foreground" title="Solo se cuentan sus servicios (Listas → Terapeutas: no suma puntos)">—</span>;
 
   return (
     <section className="space-y-3 rounded-xl border border-border bg-card p-3 sm:p-4" aria-labelledby="calc-pts-title">
@@ -169,14 +176,14 @@ export function TherapistPointsCalc({ lists, defaultRange }: {
                         </button>
                       </td>
                       <td className={cn(tdNum, "font-semibold")} title={r.missingPoints ? `${r.missingPoints} tratamiento(s) sin puntos en la lista` : undefined}>
-                        {r.points}{r.missingPoints ? <span className="text-amber-600"> *</span> : null}
+                        {r.onlyServices ? none : r.points}{r.missingPoints ? <span className="text-amber-600"> *</span> : null}
                       </td>
                       <td className={tdNum}>{r.services}</td>
-                      <td className={tdNum}>{money(r.sales)}</td>
-                      <td className={tdNum}>{money(r.treatmentCommission)}</td>
-                      <td className={tdNum}>{money(r.salary)}</td>
-                      <td className={tdNum}>{money(r.payrollCommission)}</td>
-                      <td className={tdNum}>{money(r.total)}</td>
+                      <td className={tdNum}>{r.onlyServices ? none : money(r.sales)}</td>
+                      <td className={tdNum}>{r.onlyServices ? none : money(r.treatmentCommission)}</td>
+                      <td className={tdNum}>{r.onlyServices ? none : money(r.salary)}</td>
+                      <td className={tdNum}>{r.onlyServices ? none : money(r.payrollCommission)}</td>
+                      <td className={tdNum}>{r.onlyServices ? none : money(r.total)}</td>
                     </tr>
                     {isOpen && (
                       <tr>
@@ -192,11 +199,11 @@ export function TherapistPointsCalc({ lists, defaultRange }: {
                                     <span className="tabular-nums text-muted-foreground">{e.entry_date ? fmtDate(e.entry_date) : "—"}</span>
                                     <span className="font-medium text-foreground">{e.treatment || "(sin tratamiento)"}</span>
                                     <span className="text-muted-foreground">{e.client || ""}</span>
-                                    <span className="ml-auto tabular-nums">
+                                    {!r.onlyServices && <span className="ml-auto tabular-nums">
                                       {p == null ? <span className="text-amber-600">sin puntos</span> : <>{p} pt{p === 1 ? "" : "s"}</>}
                                       {isCalled(e) && <span className="text-muted-foreground"> ({e.call_pay === "out" ? "Out Call" : "On Call"})</span>}
                                       <span className="text-muted-foreground"> · {money(Number(e.cost) || 0)}</span>
-                                    </span>
+                                    </span>}
                                   </li>
                                 );
                               })}
@@ -228,6 +235,11 @@ export function TherapistPointsCalc({ lists, defaultRange }: {
             )}
           </table>
         </div>
+      )}
+      {report.some((r) => r.onlyServices) && (
+        <p className="font-body text-xs text-muted-foreground">
+          {report.filter((r) => r.onlyServices).map((r) => r.name).join(", ")}: solo se muestran sus servicios; sus montos no se suman aquí (en la hoja de Contabilidad siguen igual).
+        </p>
       )}
       {report.some((r) => r.missingPoints > 0) && (
         <p className="font-body text-xs text-amber-700">* Tiene tratamientos sin puntos: su nombre no está en Listas → Tratamientos (o no tiene puntos ahí). Agrégalo con sus puntos y se suman.</p>

@@ -18,7 +18,7 @@ const sb = supabase as any;
 
 const KINDS: { id: ListKind; label: string; help: string; column?: keyof AccountingEntry }[] = [
   { id: "treatment", label: "Tratamientos", help: "Con su categoría (para el reporte de tratamientos) y los puntos del terapeuta.", column: "treatment" },
-  { id: "therapist", label: "Terapeutas", help: "Los nombres del dropdown Terapeuta. Desmarca “Suma puntos” si a esa persona no se le cuentan puntos.", column: "therapist" },
+  { id: "therapist", label: "Terapeutas", help: "Los nombres del dropdown Terapeuta. Desmarca “Suma puntos” si a esa persona no se le cuentan puntos: en Reportes → Terapeutas y en Cálculo de Pts saldrán solo sus servicios.", column: "therapist" },
   { id: "hotel", label: "Hoteles y villas", help: "Con el % de comisión de siempre: se pone solo al elegir el hotel en una fila.", column: "hotel" },
   { id: "location", label: "Lugares", help: "Dónde se hizo el tratamiento (HWC o la villa). En el Excel se escribía a mano; ahora es un dropdown.", column: "location" },
   { id: "pct", label: "Comisiones %", help: "Los % del dropdown de comisión (terapeuta y hotel)." },

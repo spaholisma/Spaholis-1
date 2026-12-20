@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
-  type AccountingEntry, type Asset, rowPoints, pointsFromLists, type ExpenseItem, type Purchase, assetMonthly, assetYearly, colones, equipmentMonthly,
+  type AccountingEntry, type Asset, rowPoints, pointsFromLists, therapistTable, type ExpenseItem, type Purchase, assetMonthly, assetYearly, colones, equipmentMonthly,
   evalAmount, incomeRow, purchaseUsd, entriesToCsv, hotelCommission, hotelReport, hwcAmount, isPayroll, money, normName, parseNumber,
   therapistCommission, therapistReport, totalsOf, treatmentReport,
 } from "@/lib/accounting";
@@ -276,6 +276,16 @@ describe("Contabilidad points and places, as the Excel rows", () => {
     expect(of(row({ therapist: "Jenny", treatment: "Share the Magic" }))).toBe(3);
     expect(of(row({ therapist: "Jenny", treatment: "Share the Magic", call_pay: "on" }))).toBe(0);
     expect(of(row({ therapist: "Someone else", treatment: "Share the Magic" }))).toBe(3);
+
+    // Reportes → Terapeutas and Cálculo de Pts: only her services, after the others.
+    const t = therapistTable([
+      row({ therapist: "Ashley", treatment: "Share the Magic", cost: 500, therapist_pct: 40 }),
+      row({ therapist: "Ashley", treatment: "Salary", therapist_amount: 100 }),
+      row({ therapist: "Jenny", treatment: "Share the Magic", cost: 100, therapist_pct: 10 }),
+    ], [item("treatment", "Share the Magic", 3), item("therapist", "Ashley", 0), item("therapist", "Jenny", null)]);
+    expect(t.map((r) => r.name)).toEqual(["Jenny", "Ashley"]);
+    expect(t[0]).toMatchObject({ onlyServices: false, services: 1, points: 3, sales: 100, total: 10 });
+    expect(t[1]).toMatchObject({ onlyServices: true, services: 1, points: 0, sales: 0, treatmentCommission: 0, salary: 0, total: 0 });
   });
 
   it("the CSV has the points", () => {
@@ -293,7 +303,7 @@ describe("Contabilidad points and places, as the Excel rows", () => {
 
   it("the sheet shows Puntos next to the therapist and Lugar as a dropdown", () => {
     const ui = read("src/components/admin/AdminAccounting.tsx");
-    expect(ui).toContain(">Puntos</Th>");
+    expect(ui).toContain('{fh("points", "Puntos", "right")}</Th>');
     expect(ui).toContain('location: of("location")');
     expect(ui).toContain("points={pointsOf(e)}");
   });

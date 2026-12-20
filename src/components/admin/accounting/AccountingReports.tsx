@@ -3,7 +3,7 @@ import { Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {
-  type AccountingEntry, type AccountingListItem, hotelReport, listIndex, money, pointsFromLists, therapistReport, totalsOf, treatmentReport,
+  type AccountingEntry, type AccountingListItem, hotelReport, listIndex, money, therapistTable, totalsOf, treatmentReport,
 } from "@/lib/accounting";
 import { TherapistPointsCalc } from "@/components/admin/accounting/TherapistPointsCalc";
 
@@ -45,7 +45,7 @@ export function AccountingReports({
   const [kind, setKind] = useState<Kind>("hotels");
   const treatmentOf = useMemo(() => listIndex(lists, "treatment"), [lists]);
   const hotels = useMemo(() => hotelReport(entries), [entries]);
-  const therapists = useMemo(() => therapistReport(entries, pointsFromLists(lists)), [entries, lists]);
+  const therapists = useMemo(() => therapistTable(entries, lists), [entries, lists]);
   const treatments = useMemo(() => treatmentReport(entries, (t) => treatmentOf(t)?.category ?? null), [entries, treatmentOf]);
   const totals = useMemo(() => totalsOf(entries), [entries]);
 
@@ -66,7 +66,7 @@ export function AccountingReports({
     } else if (kind === "therapists") {
       download(`${fileStem}-terapeutas.csv`, [
         ["Terapeuta", "Servicios", "Puntos", "Ventas", "Comisión por tratamientos", "Salario", "Comisión quincena", "Total"],
-        ...therapists.map((r) => [r.name, r.services, r.points, r.sales, r.treatmentCommission, r.salary, r.payrollCommission, r.total]),
+        ...therapists.map((r) => r.onlyServices ? [r.name, r.services, "", "", "", "", "", ""] : [r.name, r.services, r.points, r.sales, r.treatmentCommission, r.salary, r.payrollCommission, r.total]),
         ["TOTAL", sum(therapists, (r) => r.services), sum(therapists, (r) => r.points), sum(therapists, (r) => r.sales),
           sum(therapists, (r) => r.treatmentCommission), sum(therapists, (r) => r.salary), sum(therapists, (r) => r.payrollCommission), sum(therapists, (r) => r.total)],
       ]);
@@ -91,6 +91,9 @@ export function AccountingReports({
         {name}
       </button>
     ) : <span className="font-medium text-foreground">{name}</span>;
+
+  const none = <span className="font-normal text-muted-foreground" title="Solo se cuentan sus servicios (Listas → Terapeutas: no suma puntos)">—</span>;
+  const servicesOnly = therapists.filter((r) => r.onlyServices).map((r) => r.name);
 
   return (
     <div className="space-y-3">
@@ -175,13 +178,13 @@ export function AccountingReports({
                   <td className={td}>{nameCell(r.name)}</td>
                   <td className={tdNum}>{r.services}</td>
                   <td className={tdNum} title={r.missingPoints ? `${r.missingPoints} tratamiento(s) sin puntos en la lista` : undefined}>
-                    {r.points}{r.missingPoints ? <span className="text-amber-600"> *</span> : null}
+                    {r.onlyServices ? none : r.points}{r.missingPoints ? <span className="text-amber-600"> *</span> : null}
                   </td>
-                  <td className={tdNum}>{money(r.sales)}</td>
-                  <td className={tdNum}>{money(r.treatmentCommission)}</td>
-                  <td className={tdNum}>{money(r.salary)}</td>
-                  <td className={tdNum}>{money(r.payrollCommission)}</td>
-                  <td className={cn(tdNum, "font-semibold")}>{money(r.total)}</td>
+                  <td className={tdNum}>{r.onlyServices ? none : money(r.sales)}</td>
+                  <td className={tdNum}>{r.onlyServices ? none : money(r.treatmentCommission)}</td>
+                  <td className={tdNum}>{r.onlyServices ? none : money(r.salary)}</td>
+                  <td className={tdNum}>{r.onlyServices ? none : money(r.payrollCommission)}</td>
+                  <td className={cn(tdNum, "font-semibold")}>{r.onlyServices ? none : money(r.total)}</td>
                 </tr>
               ))}
               {therapists.length === 0 && <tr><td colSpan={8} className="px-3 py-8 text-center text-muted-foreground">No hay filas con terapeuta en este periodo.</td></tr>}
@@ -250,6 +253,11 @@ export function AccountingReports({
           </table>
         )}
       </div>
+      {kind === "therapists" && servicesOnly.length > 0 && (
+        <p className="font-body text-xs text-muted-foreground">
+          {servicesOnly.join(", ")}: solo se muestran sus servicios; sus montos no se suman aquí (en la hoja de Contabilidad siguen igual).
+        </p>
+      )}
       {kind === "therapists" && defaultRange && (
         <TherapistPointsCalc key={`${defaultRange.from}_${defaultRange.to}`} lists={lists} defaultRange={defaultRange} />
       )}

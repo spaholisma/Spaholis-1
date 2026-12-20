@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { BarChart3, CalendarDays, Copy, Download, ListChecks, Loader2, Plus, Search, ShoppingBag, Table2, Trash2 } from "lucide-react";
+import { BarChart3, CalendarDays, Copy, Download, ListChecks, Loader2, Plus, Search, ShoppingBag, Table2, Trash2, X } from "lucide-react";
 import { mergeOptions, useAccountingSuggestions } from "@/components/admin/calendar/AccountingFields";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
@@ -10,6 +10,10 @@ import {
   type AccountingEntry, type AccountingListItem, type Asset, type ExpenseItem, type MonthSetting, MONTHS_ES, type Purchase,
   ACCOUNTING_ENTRY_COLUMNS, entriesToCsv, hotelCommission, periodRange, hwcAmount, incomeRow, isCalled, listIndex, money, normName, parseNumber, pointsFromLists, therapistCommission, therapistSumsPoints, totalsOf,
 } from "@/lib/accounting";
+import {
+  describeFilter, type FilterColumn, filterEntries, filterOptions, type SheetFilters, sortedIds, FILTER_COLUMNS,
+} from "@/lib/accountingFilters";
+import { ColumnFilterHeader } from "@/components/admin/accounting/ColumnFilter";
 import { AccountingReports } from "@/components/admin/accounting/AccountingReports";
 import { AccountingLists } from "@/components/admin/accounting/AccountingLists";
 import { AccountingExpenses } from "@/components/admin/accounting/AccountingExpenses";
@@ -83,6 +87,14 @@ export function AdminAccounting() {
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
   const [focusId, setFocusId] = useState<string | null>(null);
+  // The sheet's column filters and order (only how it is seen; see accountingFilters).
+  const [filters, setFilters] = useState<SheetFilters>({});
+  const [sort, setSort] = useState<{ col: FilterColumn; dir: "asc" | "desc"; order: Map<string, number> } | null>(null);
+  // Rows added or changed since the last filter stay in sight, as in Excel:
+  // a row must not disappear while it is being filled in.
+  const [keepIds, setKeepIds] = useState<ReadonlySet<string>>(new Set());
+  const clearFilters = useCallback(() => { setFilters({}); setSort(null); setKeepIds(new Set()); }, []);
+  useEffect(() => { clearFilters(); }, [year, tab, clearFilters]);
 
   const loadYears = useCallback(async () => {
     const { data, error } = await sb.from("accounting_years").select("year").order("year");
@@ -203,6 +215,7 @@ export function AdminAccounting() {
 
   const saveRow = useCallback(async (id: string, patch: Partial<AccountingEntry>) => {
     let before: AccountingEntry | undefined;
+    setKeepIds((prev) => new Set(prev).add(id));
     setEntries((prev) => prev.map((e) => { if (e.id === id) { before = e; return { ...e, ...patch }; } return e; }));
     const { error } = await sb.from("accounting_entries").update(patch).eq("id", id);
     if (error) {
@@ -234,8 +247,12 @@ export function AdminAccounting() {
       next.splice(i + 1, 0, data as AccountingEntry);
       return next;
     });
+    const newId = (data as AccountingEntry).id;
+    setKeepIds((prev) => new Set(prev).add(newId));
+    // A copy goes under its row, also when the sheet is sorted.
+    if (copyOf) setSort((s) => s && { ...s, order: new Map(s.order).set(newId, (s.order.get(copyOf.id) ?? 0) + 0.5) });
     setQuery("");
-    setFocusId((data as AccountingEntry).id);
+    setFocusId(newId);
   };
 
   const deleteRow = async (e: AccountingEntry) => {
@@ -283,13 +300,36 @@ export function AdminAccounting() {
   };
 
   const monthAll = useMemo(() => (tab >= 1 ? entries.filter((e) => e.month === tab) : []), [entries, tab]);
-  const monthRows = useMemo(() => {
+  const searched = useMemo(() => {
     const q = normName(query);
     if (!q) return monthAll;
     return monthAll.filter((e) =>
       [e.client, e.tl, e.treatment, e.location, e.therapist, e.hotel, e.notes, e.entry_date].some((v) => normName(v).includes(q)),
     );
   }, [monthAll, query]);
+  const filterCols = (Object.keys(filters) as FilterColumn[]).filter((c) => filters[c]);
+  const monthRows = useMemo(() => {
+    const pass = new Set(filterEntries(searched, filters, pointsOf).map((e) => e.id));
+    const rows = searched.filter((e) => pass.has(e.id) || keepIds.has(e.id));
+    if (!sort) return rows;
+    const at = (e: AccountingEntry) => sort.order.get(e.id) ?? Infinity;
+    return rows.map((e, i) => ({ e, i, n: at(e) })).sort((a, b) => (a.n === b.n ? a.i - b.i : a.n - b.n)).map((x) => x.e);
+  }, [searched, filters, pointsOf, keepIds, sort]);
+  const narrowed = !!query.trim() || filterCols.length > 0;
+  /** A column's title with its filter, like Excel's header arrows. */
+  const fh = (col: FilterColumn, title: string, align?: "right" | "center") => (
+    <ColumnFilterHeader
+      col={col} title={title} align={align}
+      filter={filters[col]}
+      sort={sort?.col === col ? sort.dir : null}
+      getOptions={() => filterOptions(filterEntries(searched, filters, pointsOf, col), col, pointsOf)}
+      onFilter={(f) => {
+        setKeepIds(new Set());
+        setFilters((prev) => { const next = { ...prev }; if (f) next[col] = f; else delete next[col]; return next; });
+      }}
+      onSort={(dir) => setSort(dir && { col, dir, order: new Map(sortedIds(monthAll, col, dir, pointsOf).map((id, i) => [id, i])) })}
+    />
+  );
   const monthTotals = useMemo(() => totalsOf(monthRows), [monthRows]);
   const monthPoints = useMemo(() => Math.round(monthRows.reduce((s, e) => s + (pointsOf(e) ?? 0), 0) * 10) / 10, [monthRows, pointsOf]);
 
@@ -303,7 +343,7 @@ export function AdminAccounting() {
     URL.revokeObjectURL(url);
   };
 
-  const showRowsOf = (text: string) => { setQuery(text); setView("rows"); };
+  const showRowsOf = (text: string) => { clearFilters(); setQuery(text); setView("rows"); };
 
   return (
     <div className="space-y-5">
@@ -448,6 +488,34 @@ export function AdminAccounting() {
                   <datalist id="acc-pct">{options.pct.map((v) => <option key={v} value={v} />)}</datalist>
                   <datalist id="acc-clients">{clientOptions.map((v) => <option key={v} value={v} />)}</datalist>
 
+                  {(filterCols.length > 0 || sort) && (
+                    <div className="flex flex-wrap items-center gap-2 font-body text-xs" role="status">
+                      {filterCols.length > 0 && (
+                        <span className="text-muted-foreground">Mostrando <strong className="text-foreground">{monthRows.length}</strong> de {monthAll.length} filas</span>
+                      )}
+                      {filterCols.map((c) => (
+                        <button
+                          key={c} type="button" title="Quitar este filtro"
+                          onClick={() => { setKeepIds(new Set()); setFilters(({ [c]: _gone, ...rest }) => rest); }}
+                          className="inline-flex max-w-full items-center gap-1 rounded-full border border-primary/40 bg-primary/10 px-2.5 py-1 text-left text-foreground hover:border-primary"
+                        >
+                          <span className="min-w-0 break-words">{describeFilter(c, filters[c]!, monthAll, pointsOf)}</span> <X className="h-3 w-3 shrink-0" />
+                        </button>
+                      ))}
+                      {sort && (
+                        <button
+                          type="button" title="Volver al orden normal" onClick={() => setSort(null)}
+                          className="inline-flex items-center gap-1 rounded-full border border-border px-2.5 py-1 text-foreground hover:border-foreground"
+                        >
+                          Orden: {FILTER_COLUMNS[sort.col].label} {sort.dir === "asc" ? "↑" : "↓"} <X className="h-3 w-3 shrink-0" />
+                        </button>
+                      )}
+                      {filterCols.length + (sort ? 1 : 0) > 1 && (
+                        <button type="button" onClick={clearFilters} className="px-1 py-1 text-foreground underline underline-offset-2">Quitar todo</button>
+                      )}
+                    </div>
+                  )}
+
                   <div className="overflow-auto max-h-[72vh] rounded-xl border border-border bg-card">
                     <table className="w-full border-separate border-spacing-0 font-body text-sm">
                       <thead className="sticky top-0 z-20">
@@ -461,22 +529,22 @@ export function AdminAccounting() {
                         </tr>
                         <tr className="text-[11px] uppercase tracking-wider text-muted-foreground">
                           <Th className={cn(GROUPS.service, "sticky left-0 z-30 w-10 text-center")}>#</Th>
-                          <Th className={cn(GROUPS.service, "min-w-[230px]")}>Cliente</Th>
-                          <Th className={cn(GROUPS.service, "min-w-[90px]")}>T/L</Th>
-                          <Th className={cn(GROUPS.service, "min-w-[220px]")}>Tratamiento</Th>
-                          <Th className={cn(GROUPS.service, "min-w-[130px]")}>Lugar</Th>
-                          <Th className={cn(GROUPS.service, "min-w-[140px]")}>Fecha</Th>
-                          <Th className={cn(GROUPS.service, "min-w-[95px] text-right")}>Costo</Th>
-                          <Th className={cn(GROUPS.therapist, "min-w-[130px]")}>Terapeuta</Th>
-                          <Th className={cn(GROUPS.therapist, "min-w-[70px] text-right")}>Puntos</Th>
-                          <Th className={cn(GROUPS.therapist, "min-w-[75px] text-right")}>Com. %</Th>
-                          <Th className={cn(GROUPS.therapist, "min-w-[95px] text-right")}>Com. $</Th>
-                          <Th className={cn(GROUPS.therapist, "min-w-[64px] text-center")}>¿Pagado?</Th>
-                          <Th className={cn(GROUPS.holis, "min-w-[100px] text-right text-foreground")}>HWC</Th>
-                          <Th className={cn(GROUPS.hotel, "min-w-[220px]")}>Hotel / Villa</Th>
-                          <Th className={cn(GROUPS.hotel, "min-w-[75px] text-right")}>Com. %</Th>
-                          <Th className={cn(GROUPS.hotel, "min-w-[95px] text-right")}>Com. $</Th>
-                          <Th className={cn(GROUPS.notes, "min-w-[200px]")}>Notas</Th>
+                          <Th className={cn(GROUPS.service, "min-w-[230px] p-0")}>{fh("client", "Cliente")}</Th>
+                          <Th className={cn(GROUPS.service, "min-w-[90px] p-0")}>{fh("tl", "T/L")}</Th>
+                          <Th className={cn(GROUPS.service, "min-w-[220px] p-0")}>{fh("treatment", "Tratamiento")}</Th>
+                          <Th className={cn(GROUPS.service, "min-w-[130px] p-0")}>{fh("location", "Lugar")}</Th>
+                          <Th className={cn(GROUPS.service, "min-w-[140px] p-0")}>{fh("entry_date", "Fecha")}</Th>
+                          <Th className={cn(GROUPS.service, "min-w-[95px] text-right p-0")}>{fh("cost", "Costo", "right")}</Th>
+                          <Th className={cn(GROUPS.therapist, "min-w-[130px] p-0")}>{fh("therapist", "Terapeuta")}</Th>
+                          <Th className={cn(GROUPS.therapist, "min-w-[70px] text-right p-0")}>{fh("points", "Puntos", "right")}</Th>
+                          <Th className={cn(GROUPS.therapist, "min-w-[75px] text-right p-0")}>{fh("therapist_pct", "Com. %", "right")}</Th>
+                          <Th className={cn(GROUPS.therapist, "min-w-[95px] text-right p-0")}>{fh("therapist_amount", "Com. $", "right")}</Th>
+                          <Th className={cn(GROUPS.therapist, "min-w-[64px] text-center p-0")}>{fh("paid", "¿Pagado?", "center")}</Th>
+                          <Th className={cn(GROUPS.holis, "min-w-[100px] text-right text-foreground p-0")}>{fh("hwc", "HWC", "right")}</Th>
+                          <Th className={cn(GROUPS.hotel, "min-w-[220px] p-0")}>{fh("hotel", "Hotel / Villa")}</Th>
+                          <Th className={cn(GROUPS.hotel, "min-w-[75px] text-right p-0")}>{fh("hotel_pct", "Com. %", "right")}</Th>
+                          <Th className={cn(GROUPS.hotel, "min-w-[95px] text-right p-0")}>{fh("hotel_amount", "Com. $", "right")}</Th>
+                          <Th className={cn(GROUPS.notes, "min-w-[200px] p-0")}>{fh("notes", "Notas")}</Th>
                           <Th className={cn(GROUPS.notes, "w-[72px]")} />
                         </tr>
                       </thead>
@@ -500,7 +568,7 @@ export function AdminAccounting() {
                         {monthRows.length === 0 && (
                           <tr>
                             <td colSpan={18} className="py-10 text-center text-muted-foreground">
-                              {query.trim() ? "Nada coincide con la búsqueda." : `Todavía no hay filas en ${MONTHS_ES[tab - 1]} ${year}. Usa “Agregar fila”.`}
+                              {narrowed && monthAll.length > 0 ? (filterCols.length > 0 ? "Nada coincide con los filtros." : "Nada coincide con la búsqueda.") : `Todavía no hay filas en ${MONTHS_ES[tab - 1]} ${year}. Usa “Agregar fila”.`}
                             </td>
                           </tr>
                         )}
@@ -510,7 +578,7 @@ export function AdminAccounting() {
                           <tr className="font-semibold bg-muted">
                             <td className={cn(TF, "sticky left-0 z-30 bg-muted")} />
                             <td className={TF} colSpan={5}>
-                              Total ({monthTotals.rows} {monthTotals.rows === 1 ? "fila" : "filas"}){query.trim() ? " — de la búsqueda" : ""}
+                              Total ({monthTotals.rows} {monthTotals.rows === 1 ? "fila" : "filas"}){filterCols.length > 0 ? " — de lo filtrado" : query.trim() ? " — de la búsqueda" : ""}
                             </td>
                             <td className={cn(TF, "text-right")}>{money(monthTotals.cost)}</td>
                             <td className={TF} />
