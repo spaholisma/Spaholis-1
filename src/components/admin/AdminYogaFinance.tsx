@@ -5,10 +5,12 @@ import { Input } from "@/components/ui/input";
 import { BarChart3, CalendarDays, Copy, CreditCard, Download, ListChecks, Loader2, Plus, Search, Table2, Trash2, Wallet } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
+import { yogaMonthExport } from "@/lib/financeXlsx";
+import { downloadXlsx } from "@/lib/xlsxExport";
 import { type Asset, MONTHS_ES, money, normName } from "@/lib/accounting";
 import {
   type YogaEntry, type YogaExpenseItem, type YogaListItem, type YogaMonthSetting, type YogaPayout,
-  conciergeCommission, hwcOf, isPayRow, sortEntries, teacherCommission, yogaEntriesToCsv, yogaIncomeRow, yogaTotals,
+  conciergeCommission, hwcOf, isPayRow, sortEntries, teacherCommission, yogaIncomeRow, yogaTotals,
 } from "@/lib/yogaFinance";
 import { AccountingAssets } from "@/components/admin/accounting/AccountingAssets";
 import { DateCell, NumberCell, TD, TH, TextCell } from "@/components/admin/accounting/Cells";
@@ -242,14 +244,20 @@ Esta fila es la venta de una membresía / pase: si esa membresía cambia, la fil
     };
   }, [monthAll, fontsReady]);
 
-  const exportCsv = () => {
-    if (year == null || tab < 1) return;
-    const url = URL.createObjectURL(new Blob([yogaEntriesToCsv(monthRows)], { type: "text/csv;charset=utf-8" }));
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `yoga-finance-${year}-${pad2(tab)}-${MONTHS_ES[tab - 1].toLowerCase()}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+  // Excel with format: title, column groups, totals, filter arrows and a Guía
+  // sheet (see financeXlsx). It exports what is shown.
+  const [exporting, setExporting] = useState(false);
+  const exportXlsx = async () => {
+    if (year == null || tab < 1 || exporting) return;
+    setExporting(true);
+    try {
+      const x = yogaMonthExport(monthRows, { year, month: tab, filters: query.trim() ? [`Búsqueda: “${query.trim()}”`] : [] });
+      await downloadXlsx(x.fileName, x.sheets, x.guide);
+    } catch (err: any) {
+      toast.error(`No se pudo exportar: ${err?.message ?? err}`);
+    } finally {
+      setExporting(false);
+    }
   };
 
   return (
@@ -336,8 +344,8 @@ Esta fila es la venta de una membresía / pase: si esa membresía cambia, la fil
                       <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
                       <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar clase, teacher, tipo de cliente…" className="pl-8" />
                     </div>
-                    <Button type="button" variant="outline" className="ml-auto" onClick={exportCsv} disabled={monthRows.length === 0}>
-                      <Download className="h-4 w-4 mr-1" /> Exportar a Excel (CSV)
+                    <Button type="button" variant="outline" className="ml-auto" onClick={exportXlsx} disabled={monthRows.length === 0 || exporting}>
+                      <Download className="h-4 w-4 mr-1" /> {exporting ? "Exportando…" : "Exportar a Excel"}
                     </Button>
                   </>
                 )}

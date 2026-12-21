@@ -32,3 +32,12 @@ describe("agenda: no Repeats in the entry form", () => {
     expect(cal).toContain("This entry repeats — apply changes to");
   });
 });
+
+describe("agenda: STUDIO HWC / Private Class location", () => {
+  it("a class offers Studio HWC and Off-site, not the spa rooms", () => {
+    expect(cal).toContain('<option value="">{STUDIO_WHERE_LABEL}</option>');
+    expect(cal).toContain("rooms.filter((r) => r.id === form.location).map((r) => (");
+    expect(cal).toContain("const toStudio = isStudioGroup(group_id) && !!form.location && form.location !== OFFSITE;");
+    expect(cal).toContain("entryWhereLine(form, rooms, OFFSITE, isStudioGroup(form.group_id))");
+  });
+});

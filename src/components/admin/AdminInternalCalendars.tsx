@@ -125,6 +125,12 @@ interface Room {
 
 /** Form value for the location select: "" = unset, "offsite", or a room id. */
 const OFFSITE = "offsite";
+/**
+ * STUDIO HWC / Private Class entries are classes: their Location is the
+ * Studio HWC (no spa room held, Yoga Finance Lugar = HWC) or Off-site — the
+ * spa rooms aren't offered. "Studio HWC" is stored as no room + not off-site.
+ */
+export const STUDIO_WHERE_LABEL = "Studio HWC";
 
 /** Website bookings are colored by status so their state reads at a glance. */
 const BOOKING_STATUS_COLOR: Record<string, string> = {
@@ -381,10 +387,12 @@ export function entryWhereLine(
   f: { location: string; offsite_location: string; blocks_availability: boolean },
   rooms: { id: string; name: string }[],
   offsite: string,
+  /** STUDIO HWC / Private Class: no room = the class is at the Studio HWC. */
+  studio = false,
 ): string {
   const where = f.location === offsite
     ? `Off-site${f.offsite_location.trim() ? ` — ${f.offsite_location.trim()}` : ""}`
-    : rooms.find((r) => r.id === f.location)?.name ?? "Not specified";
+    : rooms.find((r) => r.id === f.location)?.name ?? (studio ? STUDIO_WHERE_LABEL : "Not specified");
   return f.blocks_availability ? `${where} · Bloquea el website` : where;
 }
 
@@ -1902,7 +1910,13 @@ export function AdminInternalCalendars({ restrictToTreatment = false, readOnly =
                   />
                   <select
                     value={form.group_id}
-                    onChange={(e) => setForm({ ...form, group_id: e.target.value })}
+                    onChange={(e) => {
+                      const group_id = e.target.value;
+                      // A class (STUDIO HWC / Private Class) isn't in a spa room:
+                      // a room picked before becomes the Studio HWC.
+                      const toStudio = isStudioGroup(group_id) && !!form.location && form.location !== OFFSITE;
+                      setForm({ ...form, group_id, ...(toStudio ? { location: "" } : {}) });
+                    }}
                     className="min-w-0 flex-1 rounded-md border border-border bg-background px-3 py-2 text-sm"
                   >
                     <option value="">Default — {TYPE_LABELS[calendarType]}</option>
@@ -2202,7 +2216,7 @@ export function AdminInternalCalendars({ restrictToTreatment = false, readOnly =
 
             </FormSection>
 
-            <FormSection icon={MapPin} title="Where" summary={entryWhereLine(form, rooms, OFFSITE)} {...entryPart("where", !editingEntry)}>
+            <FormSection icon={MapPin} title="Where" summary={entryWhereLine(form, rooms, OFFSITE, isStudioGroup(form.group_id))} {...entryPart("where", !editingEntry)}>
               <div className="space-y-1.5">
                 <Label>Location</Label>
                 <select
@@ -2218,18 +2232,30 @@ export function AdminInternalCalendars({ restrictToTreatment = false, readOnly =
                   }}
                   className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
                 >
-                  <option value="">Not specified</option>
-                  <option value={OFFSITE}>Off-site (client's location)</option>
-                  {rooms.map((r) => (
-                    <option key={r.id} value={r.id}>Holis Wellness Center — {r.name}</option>
-                  ))}
+                  {isStudioGroup(form.group_id) ? (<>
+                    {/* A class: the Studio or off-site. A room only shows if an
+                        older entry already had one, so it isn't lost. */}
+                    <option value="">{STUDIO_WHERE_LABEL}</option>
+                    <option value={OFFSITE}>Off-site (client's location)</option>
+                    {rooms.filter((r) => r.id === form.location).map((r) => (
+                      <option key={r.id} value={r.id}>Holis Wellness Center — {r.name}</option>
+                    ))}
+                  </>) : (<>
+                    <option value="">Not specified</option>
+                    <option value={OFFSITE}>Off-site (client's location)</option>
+                    {rooms.map((r) => (
+                      <option key={r.id} value={r.id}>Holis Wellness Center — {r.name}</option>
+                    ))}
+                  </>)}
                 </select>
                 <p className="text-xs text-muted-foreground">
                   {form.location === OFFSITE
                     ? "No room is held — the spa stays fully bookable online."
                     : form.location
                       ? "This room shows as unavailable on the website for this time."
-                      : "Pick a room to hold it, or Off-site to leave the spa free."}
+                      : isStudioGroup(form.group_id)
+                        ? "The class is at the Studio HWC — no spa room is held."
+                        : "Pick a room to hold it, or Off-site to leave the spa free."}
                 </p>
               </div>
               {form.location === OFFSITE && (

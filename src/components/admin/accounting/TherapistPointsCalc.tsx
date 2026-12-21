@@ -2,6 +2,9 @@ import { Fragment, useEffect, useMemo, useState } from "react";
 import { ChevronDown, ChevronRight, Download, Loader2, Calculator } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
+import { toast } from "sonner";
+import { pointsCalcExport } from "@/lib/financeXlsx";
+import { downloadXlsx } from "@/lib/xlsxExport";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
@@ -39,11 +42,6 @@ async function fetchRange(from: string, to: string): Promise<AccountingEntry[]> 
 const fmtDate = (d: string) => {
   const [y, m, day] = d.split("-");
   return `${day}/${m}/${y}`;
-};
-
-const csvCell = (v: unknown) => {
-  const s = v == null ? "" : String(v);
-  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 
 export function TherapistPointsCalc({ lists, defaultRange }: {
@@ -88,25 +86,26 @@ export function TherapistPointsCalc({ lists, defaultRange }: {
     return Math.round(report.reduce((s, r) => s + f(r), 0) * k) / k;
   };
 
-  const exportCsv = () => {
-    const lines: unknown[][] = [
-      [`Cálculo de Pts ${fmtDate(from)} – ${fmtDate(to)}`],
-      ["Terapeuta", "Servicios", "Puntos", "Ventas", "Comisión por tratamientos", "Salario", "Comisión quincena", "Total"],
-      ...report.map((r) => r.onlyServices ? [r.name, r.services, "", "", "", "", "", ""] : [r.name, r.services, r.points, r.sales, r.treatmentCommission, r.salary, r.payrollCommission, r.total]),
-      ["TOTAL", sum((r) => r.services, 0), sum((r) => r.points, 1), sum((r) => r.sales), sum((r) => r.treatmentCommission),
-        sum((r) => r.salary), sum((r) => r.payrollCommission), sum((r) => r.total)],
-      [],
-      ["Fecha", "Terapeuta", "Cliente", "Tratamiento", "Puntos", "Costo"],
-      ...rows.filter((e) => normName(e.therapist) !== "" && !isPayroll(e.treatment))
-        .map((e) => [e.entry_date, e.therapist, e.client, e.treatment, ...(onlyServices(e.therapist) ? ["", ""] : [pointsOf(e) ?? "", e.cost])]),
-    ];
-    const csv = "﻿" + lines.map((r) => r.map(csvCell).join(",")).join("\r\n");
-    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `calculo-pts-${from}-a-${to}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+  // Excel with format (see financeXlsx): the table per therapist + every treatment.
+  const [exporting, setExporting] = useState(false);
+  const exportXlsx = async () => {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      const x = pointsCalcExport({
+        from, to, fromLabel: fmtDate(from), toLabel: fmtDate(to), report,
+        detail: rows.filter((e) => normName(e.therapist) !== "" && !isPayroll(e.treatment))
+          .map((e) => ({
+            entry_date: e.entry_date, therapist: e.therapist, client: e.client, treatment: e.treatment,
+            ...(onlyServices(e.therapist) ? { points: null, cost: null } : { points: pointsOf(e) ?? null, cost: e.cost ?? null }),
+          })),
+      });
+      await downloadXlsx(x.fileName, x.sheets, x.guide);
+    } catch (err: any) {
+      toast.error(`No se pudo exportar: ${err?.message ?? err}`);
+    } finally {
+      setExporting(false);
+    }
   };
 
   const th = "px-3 py-2 text-left font-semibold border-b border-r border-border last:border-r-0 whitespace-nowrap";
@@ -120,8 +119,8 @@ export function TherapistPointsCalc({ lists, defaultRange }: {
       <div className="flex flex-wrap items-center gap-2">
         <Calculator className="h-5 w-5 text-primary" />
         <h4 id="calc-pts-title" className="font-heading text-lg font-medium text-foreground">Cálculo de Pts</h4>
-        <Button type="button" variant="outline" size="sm" className="ml-auto" onClick={exportCsv} disabled={!valid || loading || report.length === 0}>
-          <Download className="h-4 w-4 mr-1" /> Exportar (CSV)
+        <Button type="button" variant="outline" size="sm" className="ml-auto" onClick={exportXlsx} disabled={!valid || loading || report.length === 0 || exporting}>
+          <Download className="h-4 w-4 mr-1" /> {exporting ? "Exportando…" : "Exportar a Excel"}
         </Button>
       </div>
       <p className="font-body text-xs text-muted-foreground">

@@ -8,12 +8,14 @@ import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import {
   type AccountingEntry, type AccountingListItem, type Asset, type ExpenseItem, type MonthSetting, MONTHS_ES, type Purchase,
-  ACCOUNTING_ENTRY_COLUMNS, entriesToCsv, hotelCommission, periodRange, hwcAmount, incomeRow, isCalled, listIndex, money, normName, parseNumber, pointsFromLists, therapistCommission, therapistSumsPoints, totalsOf,
+  ACCOUNTING_ENTRY_COLUMNS, hotelCommission, periodRange, hwcAmount, incomeRow, isCalled, listIndex, money, normName, parseNumber, pointsFromLists, therapistCommission, therapistSumsPoints, totalsOf,
 } from "@/lib/accounting";
 import {
   describeFilter, type FilterColumn, filterEntries, filterOptions, type SheetFilters, sortedIds, FILTER_COLUMNS,
 } from "@/lib/accountingFilters";
 import { ColumnFilterHeader } from "@/components/admin/accounting/ColumnFilter";
+import { accountingMonthExport } from "@/lib/financeXlsx";
+import { downloadXlsx } from "@/lib/xlsxExport";
 import { AccountingReports } from "@/components/admin/accounting/AccountingReports";
 import { AccountingLists } from "@/components/admin/accounting/AccountingLists";
 import { AccountingExpenses } from "@/components/admin/accounting/AccountingExpenses";
@@ -333,14 +335,25 @@ export function AdminAccounting() {
   const monthTotals = useMemo(() => totalsOf(monthRows), [monthRows]);
   const monthPoints = useMemo(() => Math.round(monthRows.reduce((s, e) => s + (pointsOf(e) ?? 0), 0) * 10) / 10, [monthRows, pointsOf]);
 
-  const exportCsv = () => {
-    if (year == null || tab < 1) return;
-    const url = URL.createObjectURL(new Blob([entriesToCsv(monthRows, pointsOf)], { type: "text/csv;charset=utf-8" }));
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `contabilidad-${year}-${pad2(tab)}-${MONTHS_ES[tab - 1].toLowerCase()}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+  // Excel with format: title, column groups, totals, filter arrows and a Guía
+  // sheet (see financeXlsx). It exports what is shown (filters included).
+  const [exporting, setExporting] = useState(false);
+  const exportXlsx = async () => {
+    if (year == null || tab < 1 || exporting) return;
+    const shown = [
+      ...(query.trim() ? [`Búsqueda: “${query.trim()}”`] : []),
+      ...filterCols.map((c) => `${FILTER_COLUMNS[c].label}: ${describeFilter(c, filters[c]!, monthAll, pointsOf)}`),
+      ...(sort ? [`Orden: ${FILTER_COLUMNS[sort.col].label} ${sort.dir === "asc" ? "↑" : "↓"}`] : []),
+    ];
+    setExporting(true);
+    try {
+      const x = accountingMonthExport(monthRows, { year, month: tab, pointsOf, filters: shown });
+      await downloadXlsx(x.fileName, x.sheets, x.guide);
+    } catch (err: any) {
+      toast.error(`No se pudo exportar: ${err?.message ?? err}`);
+    } finally {
+      setExporting(false);
+    }
   };
 
   const showRowsOf = (text: string) => { clearFilters(); setQuery(text); setView("rows"); };
@@ -457,8 +470,8 @@ export function AdminAccounting() {
                         {mergeOptions(options.therapist, options.hotel, options.location, options.treatment, clientOptions).map((v) => <option key={v} value={v} />)}
                       </datalist>
                     </div>
-                    <Button type="button" variant="outline" className="ml-auto" onClick={exportCsv} disabled={monthRows.length === 0}>
-                      <Download className="h-4 w-4 mr-1" /> Exportar a Excel (CSV)
+                    <Button type="button" variant="outline" className="ml-auto" onClick={exportXlsx} disabled={monthRows.length === 0 || exporting}>
+                      <Download className="h-4 w-4 mr-1" /> {exporting ? "Exportando…" : "Exportar a Excel"}
                     </Button>
                   </>
                 )}

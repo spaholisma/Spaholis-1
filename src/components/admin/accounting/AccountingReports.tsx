@@ -1,6 +1,9 @@
 import { Fragment, useMemo, useState } from "react";
 import { Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { toast } from "sonner";
+import { accountingReportExport } from "@/lib/financeXlsx";
+import { downloadXlsx } from "@/lib/xlsxExport";
 import { cn } from "@/lib/utils";
 import {
   type AccountingEntry, type AccountingListItem, hotelReport, listIndex, money, therapistTable, totalsOf, treatmentReport,
@@ -13,19 +16,6 @@ import { TherapistPointsCalc } from "@/components/admin/accounting/TherapistPoin
 
 type Kind = "hotels" | "therapists" | "treatments";
 
-const csvCell = (v: unknown) => {
-  const s = v == null ? "" : String(v);
-  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-};
-function download(name: string, rows: unknown[][]) {
-  const csv = "﻿" + rows.map((r) => r.map(csvCell).join(",")).join("\r\n");
-  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.click();
-  URL.revokeObjectURL(url);
-}
 
 const pctLabel = (pcts: number[]) =>
   pcts.length === 0 ? "—" : pcts.length === 1 ? `${pcts[0]}%` : `${pcts[0]}–${pcts[pcts.length - 1]}%`;
@@ -56,32 +46,20 @@ export function AccountingReports({
   ];
   const sum = <T,>(rows: T[], f: (r: T) => number) => Math.round(rows.reduce((s, r) => s + f(r), 0) * 100) / 100;
 
-  const exportCurrent = () => {
-    if (kind === "hotels") {
-      download(`${fileStem}-hoteles.csv`, [
-        ["Hotel / Villa", "Servicios", "Ventas", "Comisión %", "Comisión a pagar"],
-        ...hotels.map((r) => [r.name, r.services, r.sales, pctLabel(r.pcts), r.commission]),
-        ["TOTAL", sum(hotels, (r) => r.services), sum(hotels, (r) => r.sales), "", sum(hotels, (r) => r.commission)],
-      ]);
-    } else if (kind === "therapists") {
-      download(`${fileStem}-terapeutas.csv`, [
-        ["Terapeuta", "Servicios", "Puntos", "Ventas", "Comisión por tratamientos", "Salario", "Comisión quincena", "Total"],
-        ...therapists.map((r) => r.onlyServices ? [r.name, r.services, "", "", "", "", "", ""] : [r.name, r.services, r.points, r.sales, r.treatmentCommission, r.salary, r.payrollCommission, r.total]),
-        ["TOTAL", sum(therapists, (r) => r.services), sum(therapists, (r) => r.points), sum(therapists, (r) => r.sales),
-          sum(therapists, (r) => r.treatmentCommission), sum(therapists, (r) => r.salary), sum(therapists, (r) => r.payrollCommission), sum(therapists, (r) => r.total)],
-      ]);
-    } else {
-      download(`${fileStem}-tratamientos.csv`, [
-        ["Categoría", "Tratamiento", "Cantidad", "Ventas", "HWC"],
-        ...treatments.flatMap((c) => [
-          ...c.rows.map((r) => [c.category, r.name, r.services, r.sales, r.hwc]),
-          [c.category, "Subtotal", c.services, c.sales, c.hwc],
-        ]),
-        ["TOTAL", "", sum(treatments, (c) => c.services), sum(treatments, (c) => c.sales), sum(treatments, (c) => c.hwc)],
-      ]);
+  // Excel with format (see financeXlsx): the report shown, with titles and totals.
+  const [exporting, setExporting] = useState(false);
+  const exportCurrent = async () => {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      const x = accountingReportExport(kind, { periodLabel, fileStem, hotels, therapists, treatments });
+      await downloadXlsx(x.fileName, x.sheets, x.guide);
+    } catch (err: any) {
+      toast.error(`No se pudo exportar: ${err?.message ?? err}`);
+    } finally {
+      setExporting(false);
     }
   };
-
   const th = "px-3 py-2 text-left font-semibold border-b border-r border-border last:border-r-0 whitespace-nowrap";
   const td = "px-3 py-1.5 border-b border-r border-border/70 last:border-r-0";
   const tdNum = cn(td, "text-right tabular-nums whitespace-nowrap");
@@ -112,7 +90,7 @@ export function AccountingReports({
           </button>
         ))}
         <Button type="button" variant="outline" size="sm" className="ml-auto" onClick={exportCurrent}>
-          <Download className="h-4 w-4 mr-1" /> Exportar (CSV)
+          <Download className="h-4 w-4 mr-1" /> {exporting ? "Exportando…" : "Exportar a Excel"}
         </Button>
       </div>
       <p className="font-body text-xs text-muted-foreground">
