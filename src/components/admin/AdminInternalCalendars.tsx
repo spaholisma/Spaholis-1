@@ -85,6 +85,8 @@ export interface CalendarEntry {
   extra_treatments?: unknown;
   /** Precio local: every Cobrar already has the −35% (Contabilidad takes it as is). */
   local_price?: boolean | null;
+  /** Precio Nacional: every Cobrar already has the −25% (Contabilidad takes it as is). */
+  national_price?: boolean | null;
   /** STUDIO HWC / Private Class entries: the class's Yoga Finance details. */
   client_phone?: string | null;
   yf_client_type?: string | null;
@@ -342,6 +344,7 @@ const emptyForm = {
   therapist2_called: false,
   extra_treatments: [] as ExtraTreatment[],
   local_price: false,
+  national_price: false,
   // STUDIO HWC / Private Class: the class fields (Yoga Finance).
   client_phone: "",
   yf_client_type: "",
@@ -904,6 +907,7 @@ export function AdminInternalCalendars({ restrictToTreatment = false, readOnly =
       therapist2_called: !!entry.therapist2_called,
       extra_treatments: extrasToForm(entry.extra_treatments),
       local_price: !!entry.local_price,
+      national_price: !entry.local_price && !!entry.national_price,
       client_phone: entry.client_phone ?? "",
       yf_client_type: entry.yf_client_type ?? "",
       yf_class: entry.yf_class ?? "",
@@ -1010,12 +1014,13 @@ export function AdminInternalCalendars({ restrictToTreatment = false, readOnly =
       therapist2_called: !!(form.therapist.trim() && form.therapist2.trim()) && form.therapist2_called,
       extra_treatments: extras.items,
       local_price: !!form.local_price,
+      national_price: !form.local_price && !!form.national_price,
       // STUDIO HWC / Private Class: the class's details for Yoga Finance, and no
       // treatment fields (so it never reaches Contabilidad).
       ...(studio && "columns" in studioCols ? {
         ...studioCols.columns,
         therapist: null, therapist2: null, call_type: null, call_place: null,
-        therapist_called: false, therapist2_called: false, extra_treatments: [], local_price: false,
+        therapist_called: false, therapist2_called: false, extra_treatments: [], local_price: false, national_price: false,
       } : {}),
       // Only meaningful on "Horario terapeutas" blocks — capacity cap for the
       // website. Shifts (per-therapist hours) replace the flat count.
@@ -1818,7 +1823,7 @@ export function AdminInternalCalendars({ restrictToTreatment = false, readOnly =
                     <p key={n as string}><span className="text-muted-foreground">{callPayLabel(true, viewerDetail.call_type ?? "")}:</span> <span className="font-medium">{n}</span></p>
                   ))}
                 {!viewerDetail.booking && viewerDetail.charge_amount != null && (
-                  <p><span className="text-muted-foreground">Cobrar:</span> <span className="font-medium">${Number(viewerDetail.charge_amount).toLocaleString("en-US", { maximumFractionDigits: 2 })}</span>{viewerDetail.local_price && <span className="text-muted-foreground"> · precio local</span>}</p>
+                  <p><span className="text-muted-foreground">Cobrar:</span> <span className="font-medium">${Number(viewerDetail.charge_amount).toLocaleString("en-US", { maximumFractionDigits: 2 })}</span>{viewerDetail.local_price ? <span className="text-muted-foreground"> · precio local</span> : viewerDetail.national_price ? <span className="text-muted-foreground"> · precio nacional</span> : null}</p>
                 )}
                 {!viewerDetail.booking && viewerDetail.booked_by && (
                   <p><span className="text-muted-foreground">Reservó:</span> <span className="font-medium">{viewerDetail.booked_by}</span></p>
@@ -2110,61 +2115,8 @@ export function AdminInternalCalendars({ restrictToTreatment = false, readOnly =
                   </p>
                 </div>
               )}
-              {/* Repeat rules when creating OR when turning a standalone entry into
-                  a recurring series. An entry already in a series is changed via
-                  the scope control instead. */}
-              {!editingEntry?.series_id && (
-                <div className="space-y-1.5">
-                  <Label>Repeats</Label>
-                  {/* Phone: "until <date>" drops under the select instead of squeezing it. */}
-                  <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
-                    <select
-                      value={form.recurrence}
-                      onChange={(e) => {
-                        const recurrence = e.target.value as Recurrence;
-                        setForm({
-                          ...form,
-                          recurrence,
-                          // Default the series to ~3 months so it's never unbounded.
-                          recurrence_until:
-                            recurrence !== "none" && !form.recurrence_until
-                              ? format(addMonths(parseISO(form.entry_date), 3), "yyyy-MM-dd")
-                              : form.recurrence_until,
-                        });
-                      }}
-                      className="min-w-0 flex-1 basis-full rounded-md border border-border bg-background px-3 py-2 text-sm sm:basis-auto"
-                    >
-                      {(Object.keys(RECURRENCE_LABELS) as Recurrence[]).map((r) => (
-                        <option key={r} value={r}>
-                          {r === "weekly" || r === "biweekly"
-                            ? `${RECURRENCE_LABELS[r]} on ${format(parseISO(form.entry_date), "EEEE")}`
-                            : r === "monthly"
-                              ? `${RECURRENCE_LABELS[r]} on day ${format(parseISO(form.entry_date), "d")}`
-                              : RECURRENCE_LABELS[r]}
-                        </option>
-                      ))}
-                    </select>
-                    {form.recurrence !== "none" && (
-                      <>
-                        <span className="text-sm text-muted-foreground shrink-0">until</span>
-                        <Input
-                          type="date"
-                          className="min-w-0 flex-1 sm:w-auto sm:flex-none"
-                          min={form.entry_date}
-                          value={form.recurrence_until}
-                          onChange={(e) => setForm({ ...form, recurrence_until: e.target.value })}
-                        />
-                      </>
-                    )}
-                  </div>
-                  {form.recurrence !== "none" && (
-                    <p className="text-xs text-muted-foreground">
-                      Creates {expandRecurrence(form.entry_date, form.recurrence_until, form.recurrence).length} entries — each one can be edited or deleted on its own afterwards.
-                    </p>
-                  )}
-                </div>
-              )}
-
+              {/* "Repeats" was taken out of the form (not used). Entries already in a
+                  repeating series keep the scope control below. */}
               {editingEntry?.series_id && (
                 <div className="space-y-1.5 rounded-md border border-border bg-muted/30 p-2">
                   <Label>This entry repeats — apply changes to</Label>
@@ -2406,6 +2358,7 @@ export function AdminInternalCalendars({ restrictToTreatment = false, readOnly =
                   therapist2Called={form.therapist2_called}
                   callType={form.call_type}
                   localPrice={form.local_price}
+                  nationalPrice={form.national_price}
                   onChange={(patch) => setForm((f) => ({ ...f, ...patch }))}
                   treatmentList="cal-treatments"
                   therapistList="cal-therapists"
@@ -2428,6 +2381,7 @@ export function AdminInternalCalendars({ restrictToTreatment = false, readOnly =
                       passNote={acc.rows > 1 ? ` (${acc.rows} filas, una por tratamiento)` : ""}
                       missing={acc.missing}
                       localPrice={form.local_price}
+                      nationalPrice={form.national_price}
                     />
                   );
                 })()}

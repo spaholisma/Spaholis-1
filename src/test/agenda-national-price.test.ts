@@ -1,0 +1,34 @@
+import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+// Precio Nacional (−25%) next to Precio local (−35%), and "Repeats" out of the
+// agenda entry form.
+
+const read = (p: string) => readFileSync(resolve(__dirname, "..", "..", p), "utf8");
+const cal = read("src/components/admin/AdminInternalCalendars.tsx");
+const mig = read("supabase/migrations/20261221120000_calendar_national_price.sql");
+
+describe("agenda: Precio Nacional", () => {
+  it("saves and loads national_price, never together with local_price", () => {
+    expect(cal).toContain("national_price: !entry.local_price && !!entry.national_price,");
+    expect(cal).toContain("national_price: !form.local_price && !!form.national_price,");
+    expect(cal).toContain("nationalPrice={form.national_price}");
+  });
+
+  it("Contabilidad takes the Cobrar as it is and marks T/L Nacional", () => {
+    expect(mig).toContain("add column if not exists national_price boolean not null default false");
+    expect(mig).toContain("check (not (local_price and national_price))");
+    expect(mig).toContain("when v_nat then coalesce(public.acc_list_label('tl', 'Nacional'), 'Nacional')");
+    expect(mig).toContain("when v_asis then round(v_cost, 2)");
+    expect(mig).toContain("case when v_asis then round(v_am, 2) else round(v_am / 1.13, 2) end");
+    expect(mig).toContain("select 'tl', 'Nacional', 3");
+  });
+});
+
+describe("agenda: no Repeats in the entry form", () => {
+  it("the Repeats select is gone; entries already in a series keep their scope control", () => {
+    expect(cal).not.toContain("<Label>Repeats</Label>");
+    expect(cal).toContain("This entry repeats — apply changes to");
+  });
+});

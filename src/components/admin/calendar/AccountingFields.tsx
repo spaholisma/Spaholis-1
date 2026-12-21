@@ -139,7 +139,7 @@ export function CalledToggle({ id, name, called, callType, onChange }: {
  * line saying whether this goes to Contabilidad by itself.
  */
 export function AccountingFields({
-  values, onChange, suggestions, idPrefix, missing, offsitePlace, naWhere, dense, hideTherapists, passNote, part, localPrice,
+  values, onChange, suggestions, idPrefix, missing, offsitePlace, naWhere, dense, hideTherapists, passNote, part, localPrice, nationalPrice,
 }: {
   values: AccountingFieldValues;
   onChange: (key: keyof AccountingFieldValues, value: string | boolean) => void;
@@ -159,6 +159,8 @@ export function AccountingFields({
   part?: "where" | "note";
   /** Precio local: the Costo passes as Cobrar (it already has the −35%), not ÷ 1.13. */
   localPrice?: boolean;
+  /** Precio Nacional: the same, with the −25%. */
+  nationalPrice?: boolean;
 }) {
   const h = dense ? "h-9 text-sm" : "h-9";
   const sp = dense ? "space-y-1.5" : "space-y-1";
@@ -167,7 +169,9 @@ export function AccountingFields({
       <CheckCircle2 className="h-3.5 w-3.5 mt-px shrink-0" />
       <span>Pasa sola a <strong>Contabilidad</strong>{passNote ?? (values.therapist2.trim() ? " (2 filas, el monto dividido entre 2)" : "")}. {localPrice
         ? <>Precio local: el Costo pasa igual que Cobrar (ya tiene el −{LOCAL_DISCOUNT_PCT}%) y la fila queda como <strong>Local</strong>.</>
-        : <>El Costo pasa sin IVA (÷ 1.13).</>} Si cambias algo aquí, se actualiza allá.</span>
+        : nationalPrice
+          ? <>Precio Nacional: el Costo pasa igual que Cobrar (ya tiene el −{NATIONAL_DISCOUNT_PCT}%) y la fila queda como <strong>Nacional</strong>.</>
+          : <>El Costo pasa sin IVA (÷ 1.13).</>} Si cambias algo aquí, se actualiza allá.</span>
     </p>
   ) : (
     <p className="flex items-start gap-1.5 text-[11px] text-muted-foreground">
@@ -254,20 +258,45 @@ export function AccountingFields({
 
 export const MAX_TREATMENTS_PER_THERAPIST = 4;
 
-// ── Precio local ─────────────────────────────────────────────────────────────
-// Ticking it takes 35% off every Cobrar of the entry (232 → 150.80); unticking
-// puts them back. That price already has no IVA in it, so Contabilidad takes
-// it as it is (see accounting_sync_source) instead of ÷ 1.13.
+// ── Precio local / Precio Nacional ───────────────────────────────────────────
+// Precio local (locales de Quepos) takes 35% off every Cobrar of the entry
+// (232 → 150.80); Precio Nacional (costarricenses que no son de Quepos) takes
+// 25% off (232 → 174). Only one at a time; unticking puts the prices back.
+// That price already has no IVA in it, so Contabilidad takes it as it is (see
+// accounting_sync_source) instead of ÷ 1.13.
 
 export const LOCAL_DISCOUNT_PCT = 35;
+export const NATIONAL_DISCOUNT_PCT = 25;
+
+export type PriceKind = "normal" | "local" | "national";
+
+const PRICE_KEEP: Record<PriceKind, number> = {
+  normal: 1,
+  local: 1 - LOCAL_DISCOUNT_PCT / 100,
+  national: 1 - NATIONAL_DISCOUNT_PCT / 100,
+};
+
+export function priceKindOf(v: { local_price?: boolean | null; national_price?: boolean | null }): PriceKind {
+  return v.local_price ? "local" : v.national_price ? "national" : "normal";
+}
+
+/** One Cobrar moved from one price to another (e.g. normal → local). Text that isn't an amount stays as it is. */
+export function priceKindAmount(text: string, from: PriceKind, to: PriceKind): string {
+  if (from === to) return text;
+  const t = String(text ?? "").replace(/[$\s,]/g, "");
+  if (!/^\d+(\.\d+)?$/.test(t)) return text;
+  const v = (Number(t) / PRICE_KEEP[from]) * PRICE_KEEP[to];
+  return String(Math.round(v * 100) / 100);
+}
 
 /** One Cobrar with the local price on (−35%) or back off. Text that isn't an amount stays as it is. */
 export function localPriceAmount(text: string, on: boolean): string {
-  const t = String(text ?? "").replace(/[$\s,]/g, "");
-  if (!/^\d+(\.\d+)?$/.test(t)) return text;
-  const keep = 1 - LOCAL_DISCOUNT_PCT / 100;
-  const v = on ? Number(t) * keep : Number(t) / keep;
-  return String(Math.round(v * 100) / 100);
+  return on ? priceKindAmount(text, "normal", "local") : priceKindAmount(text, "local", "normal");
+}
+
+/** One Cobrar with the national price on (−25%) or back off. */
+export function nationalPriceAmount(text: string, on: boolean): string {
+  return on ? priceKindAmount(text, "normal", "national") : priceKindAmount(text, "national", "normal");
 }
 
 export interface ExtraTreatment {
@@ -361,7 +390,7 @@ export function entryAccountingRows(d: {
  */
 export function TherapistTreatments({
   therapist, therapist2, treatment, charge, extras, onChange, treatmentList, therapistList, idPrefix,
-  therapistCalled, therapist2Called, callType, localPrice = false,
+  therapistCalled, therapist2Called, callType, localPrice = false, nationalPrice = false,
 }: {
   therapist: string; therapist2: string; treatment: string; charge: string;
   extras: ExtraTreatment[];
@@ -369,10 +398,12 @@ export function TherapistTreatments({
   therapistCalled: boolean; therapist2Called: boolean; callType: string;
   /** Precio local (−35% on every Cobrar). */
   localPrice?: boolean;
+  /** Precio Nacional (−25% on every Cobrar). */
+  nationalPrice?: boolean;
   onChange: (patch: Partial<{
     therapist: string; therapist2: string; treatment_label: string; charge_amount: string;
     extra_treatments: ExtraTreatment[]; therapist_called: boolean; therapist2_called: boolean;
-    local_price: boolean;
+    local_price: boolean; national_price: boolean;
   }>) => void;
   /** datalist ids */
   treatmentList: string; therapistList: string; idPrefix: string;
@@ -409,6 +440,31 @@ export function TherapistTreatments({
   const mine = extras.filter((x) => x.t === 1);
   const his = extras.filter((x) => x.t === 2);
   const t2 = therapist2.trim();
+
+  // Precio local / Nacional: only one at a time. Switching moves every Cobrar
+  // from the current price to the new one (232 → 150.80 → 174 → 232).
+  const kind: PriceKind = localPrice ? "local" : nationalPrice ? "national" : "normal";
+  const setKind = (to: PriceKind) => onChange({
+    local_price: to === "local",
+    national_price: to === "national",
+    charge_amount: priceKindAmount(charge, kind, to),
+    extra_treatments: extras.map((x) => ({ ...x, amount: priceKindAmount(x.amount, kind, to) })),
+  });
+  const priceOption = (k: "local" | "national", title: string, pct: number, who: string) => (
+    <label htmlFor={`${idPrefix}-${k}`} className="flex items-start gap-2 text-sm font-medium cursor-pointer select-none">
+      <input
+        id={`${idPrefix}-${k}`}
+        type="checkbox"
+        checked={kind === k}
+        onChange={(e) => setKind(e.target.checked ? k : "normal")}
+        className="mt-0.5 h-4 w-4 shrink-0 accent-primary"
+      />
+      <span>
+        {title} <span className="font-normal text-muted-foreground">(−{pct}%)</span>
+        <span className="block text-[11px] font-normal text-muted-foreground">{who}</span>
+      </span>
+    </label>
+  );
 
   return (
     <div className="space-y-3 rounded-lg border border-border/70 bg-background/40 p-3">
@@ -452,28 +508,15 @@ export function TherapistTreatments({
         )}
       </div>
 
-      <div className="space-y-1 border-t border-border/60 pt-3">
-        <label htmlFor={`${idPrefix}-local`} className="flex items-center gap-2 text-sm font-medium cursor-pointer select-none">
-          <input
-            id={`${idPrefix}-local`}
-            type="checkbox"
-            checked={localPrice}
-            onChange={(e) => {
-              const on = e.target.checked;
-              onChange({
-                local_price: on,
-                charge_amount: localPriceAmount(charge, on),
-                extra_treatments: extras.map((x) => ({ ...x, amount: localPriceAmount(x.amount, on) })),
-              });
-            }}
-            className="h-4 w-4 accent-primary"
-          />
-          Precio local <span className="font-normal text-muted-foreground">(−{LOCAL_DISCOUNT_PCT}%)</span>
-        </label>
+      <div className="space-y-2 border-t border-border/60 pt-3">
+        {priceOption("local", "Precio local", LOCAL_DISCOUNT_PCT, "Locales de Quepos (cédula que empieza con 6)")}
+        {priceOption("national", "Precio Nacional", NATIONAL_DISCOUNT_PCT, "Costarricenses que no son de Quepos")}
         <p className="text-[11px] text-muted-foreground">
-          {localPrice
+          {kind === "local"
             ? <>Cada Cobrar ya tiene el −{LOCAL_DISCOUNT_PCT}%. En Contabilidad pasa tal cual (sin quitar IVA) y queda como Local. Si lo desmarcas, vuelven los precios normales.</>
-            : <>Solo para locales de Quepos (cédula que empieza con 6): cada Cobrar baja {LOCAL_DISCOUNT_PCT}% (ej. 232 → 150.80).</>}
+            : kind === "national"
+              ? <>Cada Cobrar ya tiene el −{NATIONAL_DISCOUNT_PCT}%. En Contabilidad pasa tal cual (sin quitar IVA) y queda como Nacional. Si lo desmarcas, vuelven los precios normales.</>
+              : <>Marca solo uno: cada Cobrar baja {LOCAL_DISCOUNT_PCT}% (local, ej. 232 → 150.80) o {NATIONAL_DISCOUNT_PCT}% (nacional, ej. 232 → 174).</>}
         </p>
       </div>
     </div>
