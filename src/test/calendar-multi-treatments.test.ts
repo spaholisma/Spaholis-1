@@ -36,12 +36,12 @@ describe("Agenda: up to 4 treatments per therapist", () => {
 
   it("counts the rows of Contabilidad like the database does", () => {
     const base = { client: "Ana", therapist: "Susana", therapist2: "", treatment: "Holisynergie 90 min", cost: 97, parse: parseCharge };
-    expect(entryAccountingRows({ ...base, extras: [] })).toEqual({ rows: 1, missing: [] });
+    expect(entryAccountingRows({ ...base, extras: [] })).toEqual({ rows: 1, missing: [], charged: 97, cost: 85.84 });
     expect(entryAccountingRows({ ...base, extras: [x(2, 1, "Holisynergie 90 min", "97"), x(3, 1, "Pure Bliss", "101")] }).rows).toBe(3);
     // 2º terapeuta without his own: shares the first (2 rows); with his own: one per treatment.
     expect(entryAccountingRows({ ...base, therapist2: "Jenny", extras: [] }).rows).toBe(2);
     expect(entryAccountingRows({ ...base, therapist2: "Jenny", extras: [x(5, 2, "Couples 60 min", "98")] }).rows).toBe(2);
-    expect(entryAccountingRows({ ...base, client: "", extras: [] })).toEqual({ rows: 0, missing: ["Cliente"] });
+    expect(entryAccountingRows({ ...base, client: "", extras: [] })).toEqual({ rows: 0, missing: ["Cliente"], charged: 0, cost: 0 });
     expect(entryAccountingRows({ ...base, treatment: "", cost: null, extras: [] }).missing).toEqual(["Tratamiento", "Cobrar"]);
     expect(entryAccountingRows({ ...base, treatment: "", cost: null, extras: [x(2, 1, "Pure Bliss", "101")] }).rows).toBe(1);
   });

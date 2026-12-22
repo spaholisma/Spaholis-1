@@ -75,12 +75,12 @@ describe("Edit Booking (website) window", () => {
     const where = await screen.findByLabelText(/On Call \/ Out Call/) as HTMLSelectElement;
     await waitFor(() => expect(screen.getByDisplayValue("Jenny")).toBeTruthy());
     expect(where.value).toBe("na");
-    expect(screen.queryByLabelText("Se llamó a Jenny fuera de horario")).toBeNull();
+    expect(screen.queryByLabelText("Se llamó a Jenny · No Planilla")).toBeNull();
     expect(screen.getByText(/Vacío = se usa/)).toBeTruthy();
     expect(screen.getByText("Pure Bliss 60 min")).toBeTruthy();
     fireEvent.change(where, { target: { value: "on" } });
     expect(screen.getByText("On Call · 40%")).toBeTruthy();
-    expect((screen.getByLabelText("Se llamó a Jenny fuera de horario") as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByLabelText("Se llamó a Jenny · No Planilla") as HTMLInputElement).checked).toBe(true);
     // Back to N/A: no longer called.
     fireEvent.change(where, { target: { value: "na" } });
     expect(screen.queryByText("On Call · 40%")).toBeNull();

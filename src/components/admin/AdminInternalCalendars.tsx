@@ -83,9 +83,9 @@ export interface CalendarEntry {
   therapist2_called?: boolean | null;
   /** The Terapeuta's 2nd–4th treatments and the 2º terapeuta's own: [{slot, t, treatment, amount}]. */
   extra_treatments?: unknown;
-  /** Precio local: every Cobrar already has the −35% (Contabilidad takes it as is). */
+  /** Precio local: every Cobrar already has the −35%, with IVA (Contabilidad takes it ÷ 1.13). */
   local_price?: boolean | null;
-  /** Precio Nacional: every Cobrar already has the −25% (Contabilidad takes it as is). */
+  /** Precio Nacional: every Cobrar already has the −25%, with IVA (Contabilidad takes it ÷ 1.13). */
   national_price?: boolean | null;
   /** STUDIO HWC / Private Class entries: the class's Yoga Finance details. */
   client_phone?: string | null;
@@ -2406,6 +2406,7 @@ export function AdminInternalCalendars({ restrictToTreatment = false, readOnly =
                       part="note"
                       passNote={acc.rows > 1 ? ` (${acc.rows} filas, una por tratamiento)` : ""}
                       missing={acc.missing}
+                      totals={acc}
                       localPrice={form.local_price}
                       nationalPrice={form.national_price}
                     />

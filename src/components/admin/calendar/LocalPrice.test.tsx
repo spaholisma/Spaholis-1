@@ -1,10 +1,10 @@
 import { describe, it, expect } from "vitest";
 import { useState } from "react";
 import { render, screen, fireEvent } from "@testing-library/react";
-import { AccountingFields, EMPTY_SUGGESTIONS, TherapistTreatments, localPriceAmount, nationalPriceAmount, priceKindAmount, type ExtraTreatment } from "./AccountingFields";
+import { AccountingFields, EMPTY_SUGGESTIONS, TherapistTreatments, entryAccountingRows, localPriceAmount, nationalPriceAmount, netOfIva, priceKindAmount, type ExtraTreatment } from "./AccountingFields";
 
-// Precio local: −35% on every Cobrar of the entry; Contabilidad then takes the
-// amount as it is (no ÷ 1.13).
+// Precio local: −35% on every Cobrar of the entry; that price still has
+// IVA in it, so Contabilidad takes it ÷ 1.13 like any other.
 
 describe("localPriceAmount", () => {
   it("takes 35% off and puts it back", () => {
@@ -61,10 +61,29 @@ describe("Precio local checkbox", () => {
     const { rerender } = render(
       <AccountingFields values={values} onChange={() => {}} suggestions={EMPTY_SUGGESTIONS} idPrefix="n" missing={[]} part="note" />,
     );
-    expect(screen.getByText(/÷ 1\.13/)).toBeTruthy();
-    rerender(<AccountingFields values={values} onChange={() => {}} suggestions={EMPTY_SUGGESTIONS} idPrefix="n" missing={[]} part="note" localPrice />);
-    expect(screen.queryByText(/÷ 1\.13/)).toBeNull();
-    expect(screen.getByText(/Precio local: el Costo pasa igual que Cobrar/)).toBeTruthy();
+    expect(screen.getByText("Se guarda sola en Contabilidad")).toBeTruthy();
+    expect(screen.queryByText(/Queda marcada como/)).toBeNull();
+    rerender(<AccountingFields values={values} onChange={() => {}} suggestions={EMPTY_SUGGESTIONS} idPrefix="n" missing={[]} part="note" localPrice totals={{ charged: 150.8, cost: netOfIva(150.8) }} />);
+    expect(screen.getByText(/Cobrar con IVA/).textContent).toBe("Cobrar con IVA $150.80 → Costo sin IVA $133.45");
+    expect(screen.getByText(/Queda marcada como/).textContent).toBe("Queda marcada como Local.");
+  });
+});
+
+describe("the figures that go to Contabilidad", () => {
+  const parse = (s: string) => (s.trim() === "" ? null : Number(s));
+  const base = { client: "Ana", therapist: "Susana", therapist2: "", treatment: "Aloe", parse };
+  it("adds every treatment, each Costo without IVA to the cent", () => {
+    expect(netOfIva(174)).toBe(153.98);
+    expect(netOfIva(232)).toBe(205.31);
+    expect(entryAccountingRows({ ...base, cost: 65.65, extras: [{ slot: 2, t: 1, treatment: "Facial", amount: "50.7" }] }))
+      .toMatchObject({ rows: 2, charged: 116.35, cost: 102.97 });
+    expect(entryAccountingRows({ ...base, client: "", cost: 65.65, extras: [] })).toMatchObject({ rows: 0, charged: 0, cost: 0 });
+  });
+  it("nothing is explained under the checkboxes until one is ticked", () => {
+    render(<Harness />);
+    expect(screen.queryByText(/Marca solo uno/)).toBeNull();
+    fireEvent.click(screen.getByLabelText(/Precio local/));
+    expect(screen.getByText(/ya tiene el −35% y sigue con IVA/)).toBeTruthy();
   });
 });
 
@@ -101,7 +120,6 @@ describe("Precio Nacional (−25%)", () => {
   it("the Contabilidad line says it passes as Nacional", () => {
     const values = { therapist: "Thiara", therapist2: "", call_type: "", call_place: "", therapist_called: false, therapist2_called: false };
     render(<AccountingFields values={values} onChange={() => {}} suggestions={EMPTY_SUGGESTIONS} idPrefix="n" missing={[]} part="note" nationalPrice />);
-    expect(screen.queryByText(/÷ 1\.13/)).toBeNull();
-    expect(screen.getByText(/Precio Nacional: el Costo pasa igual que Cobrar/)).toBeTruthy();
+    expect(screen.getByText(/Queda marcada como/).textContent).toBe("Queda marcada como Nacional.");
   });
 });

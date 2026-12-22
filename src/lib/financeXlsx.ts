@@ -42,7 +42,7 @@ export const ACC_COLUMNS: XColumn[] = [
   { header: "T/L", width: 10, group: "service", help: "Tipo de cliente: Tourist (turista), Local o Nacional." },
   { header: "Tratamiento", width: 30, group: "service", help: "El tratamiento que se hizo (o la planilla del terapeuta)." },
   { header: "Lugar", width: 14, group: "service", help: "Dónde fue: HWC = en el spa; si fue afuera, el lugar." },
-  { header: "Costo $", type: "money", group: "service", help: "Lo que se cobró, sin IVA (el Cobrar de la agenda ÷ 1.13; con precio local o nacional pasa tal cual)." },
+  { header: "Costo $", type: "money", group: "service", help: "Lo que se cobró, sin IVA (el Cobrar de la agenda ÷ 1.13, también con precio local o nacional)." },
   { header: "Terapeuta", width: 14, group: "therapist", help: "Quién hizo el tratamiento." },
   { header: "Puntos", type: "number", width: 8, group: "therapist", help: "Puntos del terapeuta por ese tratamiento. On Call / Out Call y los terapeutas que no suman puntos dan 0." },
   { header: "Com. terapeuta %", type: "pct", width: 11, group: "therapist", help: "El % que gana el terapeuta." },

@@ -9,7 +9,7 @@ import { CheckCircle2, Info, Plus, X } from "lucide-react";
 // into a row of Contabilidad once it has Cliente, Tratamiento, Cobrar (Price
 // on bookings) and Terapeuta — see accounting_sync_source. These are the
 // pieces both forms share: the dropdowns (from Contabilidad's lists) and the
-// Terapeuta / where / "llamado fuera de horario" fields.
+// Terapeuta / where / "No Planilla" (On Call / Out Call) fields.
 
 export interface AccountingSuggestions {
   treatment: string[];
@@ -77,6 +77,11 @@ export function accountingMissing(d: {
   return out;
 }
 
+/** What goes to Contabilidad as Costo: every price of the agenda has IVA in it (13%). */
+export const netOfIva = (amount: number): number => Math.round((amount / 1.13) * 100) / 100;
+
+const money = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
 export type CallType = "" | "on" | "out";
 
 export interface AccountingFieldValues {
@@ -112,7 +117,7 @@ export function callPayLabel(called: boolean, callType: string): string | null {
 }
 
 /**
- * "Llamado fuera de horario" for one therapist, and what it means:
+ * "No Planilla" (called outside her hours) for one therapist, and what it means:
  * On call (at the Spa) 40% · Out call (outside) 45% · or her normal %.
  */
 export function CalledToggle({ id, name, called, callType, onChange }: {
@@ -123,12 +128,12 @@ export function CalledToggle({ id, name, called, callType, onChange }: {
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
       <label htmlFor={id} className="flex items-center gap-1.5 text-xs cursor-pointer select-none">
         <input id={id} type="checkbox" checked={called} onChange={(e) => onChange(e.target.checked)} className="h-3.5 w-3.5 accent-primary" />
-        {name.trim() ? <>Se llamó a {name.trim()} fuera de horario</> : <>Se llamó fuera de horario</>}
+        {name.trim() ? <>Se llamó a {name.trim()} · No Planilla</> : <>Se llamó · No Planilla</>}
       </label>
       {pay ? (
         <span className="rounded-full border border-emerald-600/30 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">{pay}</span>
       ) : (
-        <span className="text-[11px] text-muted-foreground">Horario normal (su % de siempre)</span>
+        <span className="text-[11px] text-muted-foreground">En Planilla (su % de siempre)</span>
       )}
     </div>
   );
@@ -139,7 +144,7 @@ export function CalledToggle({ id, name, called, callType, onChange }: {
  * line saying whether this goes to Contabilidad by itself.
  */
 export function AccountingFields({
-  values, onChange, suggestions, idPrefix, missing, offsitePlace, naWhere, dense, hideTherapists, passNote, part, localPrice, nationalPrice,
+  values, onChange, suggestions, idPrefix, missing, offsitePlace, naWhere, dense, hideTherapists, passNote, part, localPrice, nationalPrice, totals, chargeLabel = "Cobrar",
 }: {
   values: AccountingFieldValues;
   onChange: (key: keyof AccountingFieldValues, value: string | boolean) => void;
@@ -157,22 +162,28 @@ export function AccountingFields({
   passNote?: string;
   /** Only the "where" fields, or only the Contabilidad line (default: all). */
   part?: "where" | "note";
-  /** Precio local: the Costo passes as Cobrar (it already has the −35%), not ÷ 1.13. */
+  /** Precio local / Nacional: the row of Contabilidad says so (the IVA comes out as always). */
   localPrice?: boolean;
-  /** Precio Nacional: the same, with the −25%. */
   nationalPrice?: boolean;
+  /** What is charged (with IVA) and the Costo it becomes, to show the real figures. */
+  totals?: { charged: number; cost: number };
+  /** The name of the charge on this form ("Cobrar", or "Price" on bookings). */
+  chargeLabel?: string;
 }) {
   const h = dense ? "h-9 text-sm" : "h-9";
   const sp = dense ? "space-y-1.5" : "space-y-1";
   const note = missing.length === 0 ? (
-    <p className="flex items-start gap-1.5 text-[11px] text-emerald-700 dark:text-emerald-400">
-      <CheckCircle2 className="h-3.5 w-3.5 mt-px shrink-0" />
-      <span>Pasa sola a <strong>Contabilidad</strong>{passNote ?? (values.therapist2.trim() ? " (2 filas, el monto dividido entre 2)" : "")}. {localPrice
-        ? <>Precio local: el Costo pasa igual que Cobrar (ya tiene el −{LOCAL_DISCOUNT_PCT}%) y la fila queda como <strong>Local</strong>.</>
-        : nationalPrice
-          ? <>Precio Nacional: el Costo pasa igual que Cobrar (ya tiene el −{NATIONAL_DISCOUNT_PCT}%) y la fila queda como <strong>Nacional</strong>.</>
-          : <>El Costo pasa sin IVA (÷ 1.13).</>} Si cambias algo aquí, se actualiza allá.</span>
-    </p>
+    <div className="flex items-start gap-1.5 text-[11px] leading-relaxed text-emerald-700 dark:text-emerald-400">
+      <CheckCircle2 className="h-3.5 w-3.5 mt-0.5 shrink-0" />
+      <div className="space-y-0.5">
+        <p><strong>Se guarda sola en Contabilidad</strong>{passNote ?? (values.therapist2.trim() ? " (2 filas, el monto dividido entre 2)" : "")}, sin el IVA.</p>
+        {totals && (
+          <p>{chargeLabel} con IVA <strong>{money(totals.charged)}</strong> → Costo sin IVA <strong>{money(totals.cost)}</strong></p>
+        )}
+        {(localPrice || nationalPrice) && <p>Queda marcada como <strong>{localPrice ? "Local" : "Nacional"}</strong>.</p>}
+        <p>Si cambias algo aquí, también cambia allá.</p>
+      </div>
+    </div>
   ) : (
     <p className="flex items-start gap-1.5 text-[11px] text-muted-foreground">
       <Info className="h-3.5 w-3.5 mt-px shrink-0" />
@@ -203,7 +214,7 @@ export function AccountingFields({
         )}
         {/* Full width: the choices are long, and on a phone half a row cut them. */}
         <div className={`${sp} col-span-2`}>
-          <Label className="text-xs" htmlFor={`${idPrefix}-where`}>On Call / Out Call <span className="font-normal text-muted-foreground">— ¿se llamó fuera de horario?</span></Label>
+          <Label className="text-xs" htmlFor={`${idPrefix}-where`}>On Call / Out Call <span className="font-normal text-muted-foreground">— ¿No Planilla?</span></Label>
           <select
             id={`${idPrefix}-where`}
             value={callChoice(values)}
@@ -224,9 +235,9 @@ export function AccountingFields({
             }}
             className="h-9 w-full rounded-md border border-border bg-background px-3 text-sm"
           >
-            <option value="na">N/A · Terapeutas en Horario</option>
-            <option value="on">On Call · fuera de horario, en el Spa</option>
-            <option value="out">Out Call · fuera de horario, afuera</option>
+            <option value="na">N/A · Terapeutas en Planilla</option>
+            <option value="on">On Call · No Planilla, en el Spa</option>
+            <option value="out">Out Call · No Planilla, afuera</option>
           </select>
         </div>
         {values.call_type === "out" && (
@@ -237,9 +248,9 @@ export function AccountingFields({
         )}
       </div>
       <p className="rounded-md bg-muted/50 px-2.5 py-2 text-[11px] leading-relaxed text-muted-foreground">
-        <strong className="text-foreground">N/A</strong> = lo normal: no se llamó a nadie fuera de horario, cada terapeuta va con su % de siempre.{" "}
-        <strong className="text-foreground">On Call</strong> = se llamó al terapeuta fuera de horario y hace el tratamiento aquí en el Spa (<strong className="text-foreground">{ON_CALL_PCT}%</strong>).{" "}
-        <strong className="text-foreground">Out Call</strong> = fuera de horario y fuera del Spa (<strong className="text-foreground">{OUT_CALL_PCT}%</strong>).{" "}
+        <strong className="text-foreground">N/A</strong> = lo normal: terapeutas en Planilla, cada uno con su % de siempre.{" "}
+        <strong className="text-foreground">On Call</strong> = No Planilla: se llamó al terapeuta y hace el tratamiento aquí en el Spa (<strong className="text-foreground">{ON_CALL_PCT}%</strong>).{" "}
+        <strong className="text-foreground">Out Call</strong> = No Planilla: se llamó al terapeuta y el tratamiento es fuera del Spa (<strong className="text-foreground">{OUT_CALL_PCT}%</strong>).{" "}
         On Call y Out Call <strong className="text-foreground">no suman puntos</strong> al terapeuta que se llamó.{" "}
         Si son 2 terapeutas y solo se llamó a uno, desmarca al otro.
       </p>
@@ -262,8 +273,8 @@ export const MAX_TREATMENTS_PER_THERAPIST = 4;
 // Precio local (locales de Quepos) takes 35% off every Cobrar of the entry
 // (232 → 150.80); Precio Nacional (costarricenses que no son de Quepos) takes
 // 25% off (232 → 174). Only one at a time; unticking puts the prices back.
-// That price already has no IVA in it, so Contabilidad takes it as it is (see
-// accounting_sync_source) instead of ÷ 1.13.
+// The new Cobrar still has IVA in it: Contabilidad takes it out (÷ 1.13), as with
+// any other price (see accounting_sync_source).
 
 export const LOCAL_DISCOUNT_PCT = 35;
 export const NATIONAL_DISCOUNT_PCT = 25;
@@ -332,13 +343,13 @@ export function PriceKindOptions({ kind, onPick, idPrefix, forClass = false, cla
     <div className={`space-y-2 ${className ?? ""}`}>
       {option("local", "Precio local", LOCAL_DISCOUNT_PCT, "Locales de Quepos (cédula que empieza con 6)")}
       {option("national", "Precio Nacional", NATIONAL_DISCOUNT_PCT, "Costarricenses que no son de Quepos")}
-      <p className="text-[11px] text-muted-foreground">
-        {kind === "normal"
-          ? <>Marca solo uno: {forClass ? "el Price paid" : "cada Cobrar"} baja {LOCAL_DISCOUNT_PCT}% (local, ej. 232 → 150.80) o {NATIONAL_DISCOUNT_PCT}% (nacional, ej. 232 → 174).</>
-          : forClass
+      {kind !== "normal" && (
+        <p className="text-[11px] text-muted-foreground">
+          {forClass
             ? <>El Price paid ya tiene el −{pct}%. En Yoga Finance pasa tal cual (sin quitar IVA para las comisiones) y en Notas queda «Precio {label.toLowerCase()}». Si lo desmarcas, vuelve el precio normal.</>
-            : <>Cada Cobrar ya tiene el −{pct}%. En Contabilidad pasa tal cual (sin quitar IVA) y queda como {label}. Si lo desmarcas, vuelven los precios normales.</>}
-      </p>
+            : <>Cada Cobrar ya tiene el −{pct}% y sigue con IVA. Si lo desmarcas, vuelven los precios normales.</>}
+        </p>
+      )}
     </div>
   );
 }
@@ -405,12 +416,12 @@ export function extrasToSave(
   return { items, badSlot: null };
 }
 
-/** How many rows of Contabilidad the entry gives, and what is missing (mirrors the database). */
+/** How many rows of Contabilidad the entry gives, their totals, and what is missing (mirrors the database). */
 export function entryAccountingRows(d: {
   client: string; therapist: string; therapist2: string;
   treatment: string; cost: number | null | undefined;
   extras: ExtraTreatment[]; parse: (s: string) => number | null | undefined;
-}): { rows: number; missing: string[] } {
+}): { rows: number; missing: string[]; charged: number; cost: number } {
   const missing: string[] = [];
   if (!d.client.trim()) missing.push("Cliente");
   if (!d.therapist.trim()) missing.push("Terapeuta");
@@ -425,7 +436,9 @@ export function entryAccountingRows(d: {
     if (d.cost == null) missing.push("Cobrar");
   }
   if (missing.length) rows = 0;
-  return { rows, missing };
+  const amounts = missing.length ? [] : [...(firstOk ? [Number(d.cost)] : []), ...extraOk.map((x) => Number(d.parse(x.amount)))];
+  const total = (list: number[]) => Math.round(list.reduce((a, b) => a + b, 0) * 100) / 100;
+  return { rows, missing, charged: total(amounts), cost: total(amounts.map(netOfIva)) };
 }
 
 /**
@@ -464,13 +477,13 @@ export function TherapistTreatments({
     key: string, n: number, tr: string, am: string,
     setTr: (v: string) => void, setAm: (v: string) => void, onRemove?: () => void,
   ) => (
-    <div key={key} className="grid grid-cols-[1fr_6.5rem_2rem] gap-2 items-end">
+    <div key={key} className="grid grid-cols-[minmax(0,1fr)_7.25rem_2rem] gap-2 items-end">
       <div className="space-y-1">
         <Label className="text-xs">{n === 1 ? "Tratamiento y minutos" : `Tratamiento ${n}`}</Label>
         <Input value={tr} onChange={(e) => setTr(e.target.value)} placeholder={n === 1 ? "ej. HS Couple Massage 90 mins" : "ej. Pure Bliss 60 min"} list={treatmentList} className="h-9" />
       </div>
       <div className="space-y-1">
-        <Label className="text-xs">Cobrar ($)</Label>
+        <Label className="whitespace-nowrap text-xs">Cobrar con IVA ($)</Label>
         <Input value={am} onChange={(e) => setAm(e.target.value)} placeholder="ej. 262" inputMode="decimal" className="h-9" />
       </div>
       {onRemove ? (

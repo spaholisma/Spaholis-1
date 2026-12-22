@@ -34,7 +34,7 @@ describe("Several treatments per therapist", () => {
     fireEvent.click(screen.getByRole("button", { name: /Agregar tratamiento \(3 de 4\)/ }));
     // 4 now: no more button.
     expect(screen.queryByRole("button", { name: /Agregar tratamiento \(/ })).toBeNull();
-    expect(screen.getAllByText(/^Cobrar \(\$\)$/)).toHaveLength(4);
+    expect(screen.getAllByText(/^Cobrar con IVA \(\$\)$/)).toHaveLength(4);
     expect(state().map((x: ExtraTreatment) => x.slot)).toEqual([2, 3, 4]);
 
     const inputs = screen.getAllByPlaceholderText("ej. Pure Bliss 60 min");
@@ -68,10 +68,10 @@ describe("Several treatments per therapist", () => {
   it("On Call: each therapist ticked at 40%, one can be unticked", () => {
     render(<Harness t2="Jenny" where="on" called={[true, true]} />);
     expect(screen.getAllByText("On Call · 40%")).toHaveLength(2);
-    fireEvent.click(screen.getByLabelText("Se llamó a Jenny fuera de horario"));
+    fireEvent.click(screen.getByLabelText("Se llamó a Jenny · No Planilla"));
     expect(JSON.parse(screen.getByTestId("called").textContent || "")).toEqual([true, false]);
     expect(screen.getAllByText("On Call · 40%")).toHaveLength(1);
-    expect(screen.getByText("Horario normal (su % de siempre)")).toBeTruthy();
+    expect(screen.getByText("En Planilla (su % de siempre)")).toBeTruthy();
   });
 
   it("…and Out call 45% when the treatment is outside", () => {
@@ -80,7 +80,7 @@ describe("Several treatments per therapist", () => {
     // No 2º terapeuta: no second switch.
     expect(screen.queryByLabelText(/Se llamó a Jenny/)).toBeNull();
     // Unticking the only one called = N/A again: the tick goes away.
-    fireEvent.click(screen.getByLabelText("Se llamó a Susana fuera de horario"));
+    fireEvent.click(screen.getByLabelText("Se llamó a Susana · No Planilla"));
     expect(screen.queryByLabelText(/Se llamó a/)).toBeNull();
   });
 });

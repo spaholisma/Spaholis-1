@@ -12,7 +12,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { parseCharge, type CalendarBooking } from "./calendarUtils";
 import { normalizeLinkInput, sanitizeLinkLabel } from "../LinkifiedText";
-import { AccountingFields, CalledToggle, accountingMissing, callChoice, mergeOptions, useAccountingSuggestions } from "./AccountingFields";
+import { AccountingFields, CalledToggle, accountingMissing, callChoice, mergeOptions, netOfIva, useAccountingSuggestions } from "./AccountingFields";
 import { FormSection, SubHeading, DurationChip } from "./FormParts";
 import { format, parseISO } from "date-fns";
 import { bodyZoneNames, bodyZoneExtraLabel } from "@/components/booking/BodyZoneSelector";
@@ -886,7 +886,7 @@ export function BookingEditModal({ booking, open, onOpenChange, onSaved, service
                     <Input value={details.commission_to} onChange={setDetail("commission_to")} placeholder="ej. Recepción" list="bk-commission" className="h-9 text-sm" />
                   </div>
                   <div className="space-y-1.5">
-                    <Label className="text-xs">Cobrar ($) <span className="font-normal text-muted-foreground">si falta cobrar</span></Label>
+                    <Label className="text-xs">Cobrar con IVA ($) <span className="font-normal text-muted-foreground">si falta cobrar</span></Label>
                     <Input value={details.charge_amount} onChange={setDetail("charge_amount")} placeholder="ej. 131" inputMode="decimal" className="h-9 text-sm" />
                   </div>
                 </div>
@@ -907,7 +907,6 @@ export function BookingEditModal({ booking, open, onOpenChange, onSaved, service
                       : accTreatment
                         ? <>Vacío = se usa <strong className="text-foreground">{accTreatment}</strong> (el del servicio).</>
                         : "Este servicio no tiene nombre en Contabilidad: elige uno de la lista."}
-                    {" "}El Costo es el Price sin IVA (÷ 1.13).
                   </p>
                 </div>
 
@@ -958,6 +957,8 @@ export function BookingEditModal({ booking, open, onOpenChange, onSaved, service
                     cost: form.total_price !== "" ? Number(form.total_price) : null,
                     therapist: details.therapist,
                   }, "Price")}
+                  totals={{ charged: Number(form.total_price) || 0, cost: netOfIva(Number(form.total_price) || 0) }}
+                  chargeLabel="Price"
                 />
 
                 <SubHeading icon={LinkIcon}>Link</SubHeading>

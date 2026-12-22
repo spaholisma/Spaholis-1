@@ -16,7 +16,15 @@ describe("agenda: Precio Nacional", () => {
     expect(cal).toContain("nationalPrice={form.national_price}");
   });
 
-  it("Contabilidad takes the Cobrar as it is and marks T/L Nacional", () => {
+  it("Contabilidad takes the IVA out of local and nacional too, and keeps the T/L", () => {
+    const now = read("supabase/migrations/20261222180000_accounting_local_national_without_iva.sql").replace(/\r\n/g, "\n");
+    expect(now).toContain("v_net := case when v_cost is null then null\n                else round(v_cost / 1.13, 2) end;");
+    expect(now).toContain("a_cost := a_cost || round(v_am / 1.13, 2);");
+    expect(now).not.toContain("v_asis");
+    expect(now).toContain("when v_nat then coalesce(public.acc_list_label('tl', 'Nacional'), 'Nacional')");
+  });
+
+  it("first version (replaced 2026-12-22): Cobrar as it was, T/L Nacional", () => {
     expect(mig).toContain("add column if not exists national_price boolean not null default false");
     expect(mig).toContain("check (not (local_price and national_price))");
     expect(mig).toContain("when v_nat then coalesce(public.acc_list_label('tl', 'Nacional'), 'Nacional')");
