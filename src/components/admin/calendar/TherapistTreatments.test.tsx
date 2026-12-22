@@ -34,7 +34,7 @@ describe("Several treatments per therapist", () => {
     fireEvent.click(screen.getByRole("button", { name: /Agregar tratamiento \(3 de 4\)/ }));
     // 4 now: no more button.
     expect(screen.queryByRole("button", { name: /Agregar tratamiento \(/ })).toBeNull();
-    expect(screen.getAllByText(/^Cobrar con IVA \(\$\)$/)).toHaveLength(4);
+    expect(screen.getAllByText("Monto a cobrar + IVA")).toHaveLength(4);
     expect(state().map((x: ExtraTreatment) => x.slot)).toEqual([2, 3, 4]);
 
     const inputs = screen.getAllByPlaceholderText("ej. Pure Bliss 60 min");

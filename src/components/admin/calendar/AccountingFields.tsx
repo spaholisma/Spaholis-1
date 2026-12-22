@@ -483,7 +483,7 @@ export function TherapistTreatments({
         <Input value={tr} onChange={(e) => setTr(e.target.value)} placeholder={n === 1 ? "ej. HS Couple Massage 90 mins" : "ej. Pure Bliss 60 min"} list={treatmentList} className="h-9" />
       </div>
       <div className="space-y-1">
-        <Label className="whitespace-nowrap text-xs">Cobrar con IVA ($)</Label>
+        <Label className="whitespace-nowrap text-xs">Monto a cobrar + IVA</Label>
         <Input value={am} onChange={(e) => setAm(e.target.value)} placeholder="ej. 262" inputMode="decimal" className="h-9" />
       </div>
       {onRemove ? (

@@ -886,7 +886,7 @@ export function BookingEditModal({ booking, open, onOpenChange, onSaved, service
                     <Input value={details.commission_to} onChange={setDetail("commission_to")} placeholder="ej. Recepción" list="bk-commission" className="h-9 text-sm" />
                   </div>
                   <div className="space-y-1.5">
-                    <Label className="text-xs">Cobrar con IVA ($) <span className="font-normal text-muted-foreground">si falta cobrar</span></Label>
+                    <Label className="text-xs">Monto a cobrar + IVA</Label>
                     <Input value={details.charge_amount} onChange={setDetail("charge_amount")} placeholder="ej. 131" inputMode="decimal" className="h-9 text-sm" />
                   </div>
                 </div>
