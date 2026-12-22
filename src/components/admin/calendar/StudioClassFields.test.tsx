@@ -65,7 +65,8 @@ describe("StudioClassFields (STUDIO HWC / Private Class entry window)", () => {
     expect(screen.getByText(/calculan después del IVA 13%/)).toBeTruthy();
     fireEvent.click(local);
     expect(last).toMatchObject({ charge_amount: "150.8", local_price: true, national_price: false });
-    expect(screen.queryByText(/calculan después del IVA 13%/)).toBeNull();
+    expect(screen.getByText(/calculan después del IVA 13%/)).toBeTruthy();
+    expect(screen.getByText(/ya tiene el −35% y sigue con IVA/)).toBeTruthy();
     fireEvent.click(nat);
     expect(last).toMatchObject({ charge_amount: "174", local_price: false, national_price: true });
     expect(local.checked).toBe(false);

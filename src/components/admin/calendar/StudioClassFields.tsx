@@ -262,9 +262,7 @@ export function StudioClassFields({ values, onChange, enabled = true }: {
       </div>
       <p className="text-[11px] text-muted-foreground">
         Vacíos: la clase y la teacher salen del título ("Eve: Gyrotonic"), 1 persona y {DEFAULT_TEACHER_PCT}% para la teacher.
-        {kind === "normal"
-          ? "Las comisiones se calculan después del IVA 13%, como las privadas del calendario de Clases."
-          : "Las comisiones se calculan sobre el Price paid completo (ese precio ya no lleva IVA)."}
+        {" "}Las comisiones se calculan después del IVA 13%, también con precio local o nacional.
       </p>
       <datalist id="studio-yf-classes">{of("class").map((l) => <option key={l.label} value={l.label} />)}</datalist>
       <datalist id="studio-yf-teachers">{of("instructor").map((l) => <option key={l.label} value={l.label} />)}</datalist>

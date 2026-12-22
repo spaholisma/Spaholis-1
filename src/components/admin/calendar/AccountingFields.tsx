@@ -346,7 +346,7 @@ export function PriceKindOptions({ kind, onPick, idPrefix, forClass = false, cla
       {kind !== "normal" && (
         <p className="text-[11px] text-muted-foreground">
           {forClass
-            ? <>El Price paid ya tiene el −{pct}%. En Yoga Finance pasa tal cual (sin quitar IVA para las comisiones) y en Notas queda «Precio {label.toLowerCase()}». Si lo desmarcas, vuelve el precio normal.</>
+            ? <>El Price paid ya tiene el −{pct}% y sigue con IVA. En Yoga Finance queda en Notas como «Precio {label.toLowerCase()}». Si lo desmarcas, vuelve el precio normal.</>
             : <>Cada Cobrar ya tiene el −{pct}% y sigue con IVA. Si lo desmarcas, vuelven los precios normales.</>}
         </p>
       )}

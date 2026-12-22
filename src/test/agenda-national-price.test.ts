@@ -51,10 +51,10 @@ describe("agenda: STUDIO HWC / Private Class location", () => {
 });
 
 describe("classes (STUDIO HWC / Private Class): Precio local / Nacional", () => {
-  const sql = read("supabase/migrations/20261222120000_yoga_finance_price_kind.sql");
-  it("the entry keeps its price kind and Yoga Finance doesn't take the IVA out", () => {
+  const sql = read("supabase/migrations/20261222200000_yoga_finance_price_kind_with_iva.sql");
+  it("the entry keeps its price kind and Yoga Finance works out the commissions after the IVA", () => {
     expect(cal).not.toContain("extra_treatments: [], local_price: false, national_price: false");
-    expect(sql).toContain("'iva', v_kind is null,");
+    expect(sql).toContain("'iva', true,");
     expect(sql).toContain("when coalesce(e.local_price, false) then 'Precio local'");
     expect(sql).toContain("when coalesce(e.national_price, false) then 'Precio nacional'");
   });
