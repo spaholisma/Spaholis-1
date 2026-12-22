@@ -6,6 +6,7 @@ import { GraduationCap, UserRound } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { attendeeDefaults, yogaColumnOf } from "@/lib/yogaFinance";
 import { SubHeading } from "./FormParts";
+import { type ExtraTreatment, type PriceKind, PriceKindOptions, priceKindAmount, priceKindOf } from "./AccountingFields";
 
 // Treatments agenda → an entry of the "STUDIO HWC" or "Private Class" calendar
 // is a class, not a treatment: its window shows the class attendee fields
@@ -35,6 +36,11 @@ export interface StudioClassForm {
   yf_concierge: string;
   yf_concierge_pct: string;
   yf_taxi: string;
+  /** Precio local (−35%) / Precio Nacional (−25%): Price paid already has it. */
+  local_price?: boolean;
+  national_price?: boolean;
+  /** Not shown here; kept at the same price in case the calendar is changed back. */
+  extra_treatments?: ExtraTreatment[];
 }
 
 export const DEFAULT_STUDIO_CLIENT_TYPE = "Private class";
@@ -139,10 +145,23 @@ export function StudioClassFields({ values, onChange, enabled = true }: {
   const price = Number(String(values.charge_amount).replace(/[$,\s]/g, "")) || 0;
   const methodKnown = !values.yf_payment_method || STUDIO_PAYMENT_METHODS.some((m) => m.value === values.yf_payment_method);
 
+  // Precio local / Nacional: the same as for treatments (one at a time).
+  const kind = priceKindOf(values);
+  const priceKindPatch = (to: PriceKind): Partial<StudioClassForm> => ({
+    local_price: to === "local",
+    national_price: to === "national",
+    charge_amount: priceKindAmount(values.charge_amount, kind, to),
+    ...(values.extra_treatments?.length
+      ? { extra_treatments: values.extra_treatments.map((x) => ({ ...x, amount: priceKindAmount(x.amount, kind, to) })) }
+      : {}),
+  });
+
   const pickType = (label: string) => {
     const d = studioTypeDefaults(label);
     onChange({
       yf_client_type: label,
+      // A type with its own price (drop-in, free…): a discount ticked before no longer applies.
+      ...(d && kind !== "normal" ? priceKindPatch("normal") : {}),
       ...(d ? { charge_amount: String(d.total_price), yf_payment_method: d.payment_method, yf_payment_status: d.payment_status } : {}),
     });
   };
@@ -195,6 +214,7 @@ export function StudioClassFields({ values, onChange, enabled = true }: {
           </select>
         </div>
       </div>
+      <PriceKindOptions kind={kind} onPick={(to) => onChange(priceKindPatch(to))} idPrefix="studio" forClass />
       <div className="space-y-1">
         <Label className="text-xs">Payment method</Label>
         <select aria-label="Payment method" className={SELECT} value={values.yf_payment_method} onChange={(e) => onChange({ yf_payment_method: e.target.value })}>
@@ -242,7 +262,9 @@ export function StudioClassFields({ values, onChange, enabled = true }: {
       </div>
       <p className="text-[11px] text-muted-foreground">
         Vacíos: la clase y la teacher salen del título ("Eve: Gyrotonic"), 1 persona y {DEFAULT_TEACHER_PCT}% para la teacher.
-        Las comisiones se calculan después del IVA 13%, como las privadas del calendario de Clases.
+        {kind === "normal"
+          ? "Las comisiones se calculan después del IVA 13%, como las privadas del calendario de Clases."
+          : "Las comisiones se calculan sobre el Price paid completo (ese precio ya no lleva IVA)."}
       </p>
       <datalist id="studio-yf-classes">{of("class").map((l) => <option key={l.label} value={l.label} />)}</datalist>
       <datalist id="studio-yf-teachers">{of("instructor").map((l) => <option key={l.label} value={l.label} />)}</datalist>

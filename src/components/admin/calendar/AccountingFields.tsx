@@ -299,6 +299,50 @@ export function nationalPriceAmount(text: string, on: boolean): string {
   return on ? priceKindAmount(text, "normal", "national") : priceKindAmount(text, "national", "normal");
 }
 
+/**
+ * The two checkboxes (only one at a time): treatments and the classes of
+ * STUDIO HWC / Private Class. The caller moves its own amounts on onPick.
+ */
+export function PriceKindOptions({ kind, onPick, idPrefix, forClass = false, className }: {
+  kind: PriceKind;
+  onPick: (to: PriceKind) => void;
+  idPrefix: string;
+  /** A class: Price paid + Yoga Finance instead of Cobrar + Contabilidad. */
+  forClass?: boolean;
+  className?: string;
+}) {
+  const option = (k: "local" | "national", title: string, pct: number, who: string) => (
+    <label htmlFor={`${idPrefix}-${k}`} className="flex items-start gap-2 text-sm font-medium cursor-pointer select-none">
+      <input
+        id={`${idPrefix}-${k}`}
+        type="checkbox"
+        checked={kind === k}
+        onChange={(e) => onPick(e.target.checked ? k : "normal")}
+        className="mt-0.5 h-4 w-4 shrink-0 accent-primary"
+      />
+      <span>
+        {title} <span className="font-normal text-muted-foreground">(−{pct}%)</span>
+        <span className="block text-[11px] font-normal text-muted-foreground">{who}</span>
+      </span>
+    </label>
+  );
+  const pct = kind === "local" ? LOCAL_DISCOUNT_PCT : NATIONAL_DISCOUNT_PCT;
+  const label = kind === "local" ? "Local" : "Nacional";
+  return (
+    <div className={`space-y-2 ${className ?? ""}`}>
+      {option("local", "Precio local", LOCAL_DISCOUNT_PCT, "Locales de Quepos (cédula que empieza con 6)")}
+      {option("national", "Precio Nacional", NATIONAL_DISCOUNT_PCT, "Costarricenses que no son de Quepos")}
+      <p className="text-[11px] text-muted-foreground">
+        {kind === "normal"
+          ? <>Marca solo uno: {forClass ? "el Price paid" : "cada Cobrar"} baja {LOCAL_DISCOUNT_PCT}% (local, ej. 232 → 150.80) o {NATIONAL_DISCOUNT_PCT}% (nacional, ej. 232 → 174).</>
+          : forClass
+            ? <>El Price paid ya tiene el −{pct}%. En Yoga Finance pasa tal cual (sin quitar IVA para las comisiones) y en Notas queda «Precio {label.toLowerCase()}». Si lo desmarcas, vuelve el precio normal.</>
+            : <>Cada Cobrar ya tiene el −{pct}%. En Contabilidad pasa tal cual (sin quitar IVA) y queda como {label}. Si lo desmarcas, vuelven los precios normales.</>}
+      </p>
+    </div>
+  );
+}
+
 export interface ExtraTreatment {
   slot: number;
   t: 1 | 2;
@@ -450,21 +494,6 @@ export function TherapistTreatments({
     charge_amount: priceKindAmount(charge, kind, to),
     extra_treatments: extras.map((x) => ({ ...x, amount: priceKindAmount(x.amount, kind, to) })),
   });
-  const priceOption = (k: "local" | "national", title: string, pct: number, who: string) => (
-    <label htmlFor={`${idPrefix}-${k}`} className="flex items-start gap-2 text-sm font-medium cursor-pointer select-none">
-      <input
-        id={`${idPrefix}-${k}`}
-        type="checkbox"
-        checked={kind === k}
-        onChange={(e) => setKind(e.target.checked ? k : "normal")}
-        className="mt-0.5 h-4 w-4 shrink-0 accent-primary"
-      />
-      <span>
-        {title} <span className="font-normal text-muted-foreground">(−{pct}%)</span>
-        <span className="block text-[11px] font-normal text-muted-foreground">{who}</span>
-      </span>
-    </label>
-  );
 
   return (
     <div className="space-y-3 rounded-lg border border-border/70 bg-background/40 p-3">
@@ -508,17 +537,7 @@ export function TherapistTreatments({
         )}
       </div>
 
-      <div className="space-y-2 border-t border-border/60 pt-3">
-        {priceOption("local", "Precio local", LOCAL_DISCOUNT_PCT, "Locales de Quepos (cédula que empieza con 6)")}
-        {priceOption("national", "Precio Nacional", NATIONAL_DISCOUNT_PCT, "Costarricenses que no son de Quepos")}
-        <p className="text-[11px] text-muted-foreground">
-          {kind === "local"
-            ? <>Cada Cobrar ya tiene el −{LOCAL_DISCOUNT_PCT}%. En Contabilidad pasa tal cual (sin quitar IVA) y queda como Local. Si lo desmarcas, vuelven los precios normales.</>
-            : kind === "national"
-              ? <>Cada Cobrar ya tiene el −{NATIONAL_DISCOUNT_PCT}%. En Contabilidad pasa tal cual (sin quitar IVA) y queda como Nacional. Si lo desmarcas, vuelven los precios normales.</>
-              : <>Marca solo uno: cada Cobrar baja {LOCAL_DISCOUNT_PCT}% (local, ej. 232 → 150.80) o {NATIONAL_DISCOUNT_PCT}% (nacional, ej. 232 → 174).</>}
-        </p>
-      </div>
+      <PriceKindOptions kind={kind} onPick={setKind} idPrefix={idPrefix} className="border-t border-border/60 pt-3" />
     </div>
   );
 }

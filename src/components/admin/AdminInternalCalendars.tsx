@@ -1028,7 +1028,7 @@ export function AdminInternalCalendars({ restrictToTreatment = false, readOnly =
       ...(studio && "columns" in studioCols ? {
         ...studioCols.columns,
         therapist: null, therapist2: null, call_type: null, call_place: null,
-        therapist_called: false, therapist2_called: false, extra_treatments: [], local_price: false, national_price: false,
+        therapist_called: false, therapist2_called: false, extra_treatments: [],
       } : {}),
       // Only meaningful on "Horario terapeutas" blocks — capacity cap for the
       // website. Shifts (per-therapist hours) replace the flat count.

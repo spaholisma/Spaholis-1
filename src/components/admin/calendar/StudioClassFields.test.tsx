@@ -55,4 +55,35 @@ describe("StudioClassFields (STUDIO HWC / Private Class entry window)", () => {
     fireEvent.change(screen.getByPlaceholderText("ej. RECEPCION HWC"), { target: { value: "recepcion hwc" } });
     expect(last).toMatchObject({ yf_concierge: "recepcion hwc", yf_concierge_pct: "15" });
   });
+
+  it("Precio local / Nacional: one at a time, lowers Price paid and puts it back", async () => {
+    let last = EMPTY;
+    render(<Harness onState={(f) => { last = f; }} />);
+    fireEvent.change(screen.getAllByPlaceholderText("0")[0], { target: { value: "232" } });
+    const local = screen.getByLabelText(/Precio local/) as HTMLInputElement;
+    const nat = screen.getByLabelText(/Precio Nacional/) as HTMLInputElement;
+    expect(screen.getByText(/calculan después del IVA 13%/)).toBeTruthy();
+    fireEvent.click(local);
+    expect(last).toMatchObject({ charge_amount: "150.8", local_price: true, national_price: false });
+    expect(screen.queryByText(/calculan después del IVA 13%/)).toBeNull();
+    fireEvent.click(nat);
+    expect(last).toMatchObject({ charge_amount: "174", local_price: false, national_price: true });
+    expect(local.checked).toBe(false);
+    expect(nat.checked).toBe(true);
+    fireEvent.click(nat);
+    expect(last).toMatchObject({ charge_amount: "232", local_price: false, national_price: false });
+  });
+
+  it("a type with its own price takes the discount off; a private class keeps it", async () => {
+    let last = EMPTY;
+    render(<Harness onState={(f) => { last = f; }} />);
+    const type = screen.getByLabelText("Tipo de cliente") as HTMLSelectElement;
+    await waitFor(() => expect(type.options.length).toBe(2));
+    fireEvent.change(screen.getAllByPlaceholderText("0")[0], { target: { value: "100" } });
+    fireEvent.click(screen.getByLabelText(/Precio Nacional/));
+    fireEvent.change(type, { target: { value: "Private class" } });
+    expect(last).toMatchObject({ charge_amount: "75", national_price: true });
+    fireEvent.change(type, { target: { value: "DROP IN TURIST" } });
+    expect(last).toMatchObject({ charge_amount: "23", local_price: false, national_price: false });
+  });
 });
