@@ -16,6 +16,7 @@ import { content as contentDefaults } from "@/data/content";
 import { sizedImage } from "@/lib/sizedImage";
 import { TEACHER_PANEL_ENABLED } from "@/lib/features";
 import { framed } from "@/lib/imageFrame";
+import { nameKey, teacherResolver } from "@/lib/teacherPortfolioNames";
 
 const sb = supabase as any;
 const DAY_LABEL = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -41,6 +42,8 @@ export interface Portfolio {
   teacher: string;
   /** Her page: /teachers/<slug>. Empty for a class nobody is named on. */
   slug: string;
+  /** The same page under the other ways her name is written ("kerry", "kerri-anja"). */
+  aliases?: string[];
   title: string;
   subtitle: string;
   image: string | null;
@@ -77,9 +80,9 @@ export function useAboutInstructors(): AboutMember[] {
 
 /** Her About Us card: the same name, or the same first name ("Melanie Moss" ↔ "Melanie"). */
 export function findAboutMember(team: AboutMember[], name: string): AboutMember | null {
-  const key = name.trim().toLowerCase();
-  const firstOf = (s: string) => s.trim().split(/\s+/)[0]?.toLowerCase() ?? "";
-  return team.find((m) => (m.name ?? "").trim().toLowerCase() === key)
+  const key = nameKey(name);
+  const firstOf = (s: string) => nameKey(s).split(" ")[0] ?? "";
+  return team.find((m) => nameKey(m.name ?? "") === key)
     ?? team.find((m) => !!firstOf(m.name ?? "") && firstOf(m.name ?? "") === firstOf(name))
     ?? null;
 }
@@ -206,20 +209,31 @@ export function useTeacherPortfolios(sessions: ScheduleRow[], { teachersOnly = f
   const team = useAboutInstructors();
 
   const portfolios = useMemo<Portfolio[]>(() => {
-    const byTeacher = new Map<string, ScheduleRow[]>();
+    // One portfolio per person, however her name was typed on each session
+    // ("evelina", "Kerry", "Kerri & Anja"): see lib/teacherPortfolioNames.
+    const resolve = teacherResolver([...teachers.map((t) => t.display_name ?? ""), ...team.map((m) => m.name ?? "")]);
+    const byTeacher = new Map<string, { name: string; rows: ScheduleRow[]; aliases: Set<string> }>();
+    const entry = (name: string, written: string) => {
+      const key = nameKey(name);
+      if (!byTeacher.has(key)) byTeacher.set(key, { name, rows: [], aliases: new Set() });
+      const e = byTeacher.get(key)!;
+      e.aliases.add(teacherSlug(written));
+      return e;
+    };
+    const unnamed: ScheduleRow[] = [];
     for (const s of sessions) {
-      const key = instructorOf(s);
-      if (!byTeacher.has(key)) byTeacher.set(key, []);
-      byTeacher.get(key)!.push(s);
+      const written = instructorOf(s);
+      if (!written) { unnamed.push(s); continue; }
+      for (const name of resolve(written)) entry(name, written).rows.push(s);
     }
 
-    const card = (name: string, rows: ScheduleRow[]): Portfolio => {
+    const card = (name: string, rows: ScheduleRow[], aliases: Set<string>): Portfolio => {
       const key = name.trim().toLowerCase();
       const classes = byClass(rows).map(toBlock).sort((a, b) => a.cls.title.localeCompare(b.cls.title));
       const row = teachers.find((t) => t.display_name.trim().toLowerCase() === key);
       const privates = offeringsOf(allPrivate, name);
       // With no class this week, the picture of a class she usually teaches stands in.
-      const usualImage = classTeachers.find((c) => c.name.toLowerCase() === key && c.image_url)?.image_url ?? null;
+      const usualImage = classTeachers.find((c) => c.image_url && resolve(c.name).includes(name))?.image_url ?? null;
       const member = findAboutMember(team, name);
       const memberPhoto = teacherPhoto(null, member);
       const memberBio = member?.bio ? richTextToPlain(member.bio).trim() || null : null;
@@ -227,6 +241,7 @@ export function useTeacherPortfolios(sessions: ScheduleRow[], { teachersOnly = f
         key: `teacher:${name}`,
         teacher: name,
         slug: teacherSlug(name),
+        aliases: [...aliases],
         title: name,
         subtitle: classes.length
           ? scheduleLabel(classes)
@@ -246,22 +261,22 @@ export function useTeacherPortfolios(sessions: ScheduleRow[], { teachersOnly = f
       };
     };
 
-    const scheduled = [...byTeacher.entries()].filter(([name]) => name).map(([name, rows]) => card(name, rows));
     // Every teacher has her card, also in a week she has no class on the
     // schedule: the registered teachers, and the usual teacher of each active
     // class (classes.instructor) — whether or not she is registered yet.
-    const named = new Set(scheduled.map((c) => c.teacher.trim().toLowerCase()));
-    const quietNames: string[] = [];
     for (const n of [...teachers.map((t) => t.display_name ?? ""), ...classTeachers.map((c) => c.name)]) {
-      const name = n.trim().replace(/\s+/g, " ");
-      if (name && !named.has(name.toLowerCase())) { named.add(name.toLowerCase()); quietNames.push(name); }
+      for (const name of resolve(n)) entry(name, n);
     }
-    const quiet = quietNames.map((name) => card(name, []));
-    const allTeachers = [...scheduled, ...quiet].sort((a, b) => a.teacher.localeCompare(b.teacher));
+    const allTeachers = [...byTeacher.values()]
+      .map((e) => card(e.name, e.rows, e.aliases))
+      .sort((a, b) => a.teacher.localeCompare(b.teacher));
     if (teachersOnly) return allTeachers;
 
-    // One card per class for the ones with no teacher on them yet.
-    const orphans: Portfolio[] = byClass(byTeacher.get("") ?? [])
+    // One card per class for the ones with no teacher on them yet — unless a
+    // teacher's card already lists it (only some of its dates name her): the
+    // class's own page has every date, so it need not show twice.
+    const listed = new Set(allTeachers.flatMap((p) => p.classes.map((b) => b.cls.id)));
+    const orphans: Portfolio[] = byClass(unnamed.filter((s) => !listed.has(s.class_id)))
       .map(toBlock)
       .sort((a, b) => a.cls.title.localeCompare(b.cls.title))
       .map((block) => ({

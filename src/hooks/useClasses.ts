@@ -5,6 +5,7 @@ import { useLanguage } from "@/i18n/LanguageProvider";
 import type { Language } from "@/i18n";
 import { localizeRow, localizeRows } from "@/lib/localizeRow";
 import { fetchRequestClassIds } from "@/lib/classRequests";
+import { properName } from "@/lib/teacherPortfolioNames";
 
 export interface ClassRow {
   id: string;
@@ -80,6 +81,23 @@ export function useRequestEvents() {
   });
 }
 
+/** One event with all its dates. */
+export interface EventDates { cls: ClassRow; sessions: ScheduleRow[] }
+
+/**
+ * One entry per event, with every date inside, soonest first. The schedule has
+ * a row per date, so an event repeated every week showed once per week.
+ */
+export function groupByEvent(rows: ScheduleRow[]): EventDates[] {
+  const byId = new Map<string, EventDates>();
+  for (const r of [...rows].sort((a, b) => new Date(a.start_time).getTime() - new Date(b.start_time).getTime())) {
+    const found = byId.get(r.class_id);
+    if (found) found.sessions.push(r);
+    else byId.set(r.class_id, { cls: r.classes, sessions: [r] });
+  }
+  return [...byId.values()];
+}
+
 /** How far ahead the Classes pages list sessions. */
 export const UPCOMING_WINDOW_DAYS = 42;
 
@@ -123,11 +141,14 @@ async function loadSessions(
   if (sessions.error) throw sessions.error;
   if (classes.error) throw classes.error;
   const byId = new Map<string, ClassRow>();
-  for (const c of (classes.data ?? []) as any[]) byId.set(c.id, localizeRow(c, language, CLASS_I18N_FIELDS) as ClassRow);
+  for (const c of (classes.data ?? []) as any[]) {
+    const cls = localizeRow(c, language, CLASS_I18N_FIELDS) as ClassRow;
+    byId.set(c.id, { ...cls, instructor: cls.instructor && properName(cls.instructor) });
+  }
   // Closed days (studio shut) are hidden; the database refuses bookings on them too.
   return ((sessions.data ?? []) as any[])
     .filter((s) => byId.has(s.class_id) && !closed.has(spaDateKey(s.start_time)))
-    .map((s) => ({ ...s, classes: byId.get(s.class_id)! })) as ScheduleRow[];
+    .map((s) => ({ ...s, instructor: s.instructor && properName(s.instructor), classes: byId.get(s.class_id)! })) as ScheduleRow[];
 }
 
 export function useUpcomingEvents() {

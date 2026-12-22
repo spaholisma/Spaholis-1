@@ -12,6 +12,7 @@ import { PassRequestDialog, type PassPick } from "@/components/PassRequestDialog
 import { PassChooser } from "@/components/PassChooser";
 import { TeacherPrivateSection } from "@/components/TeacherPrivateSection";
 import { offeringsOf, usePrivateOfferings } from "@/lib/privateOfferings";
+import { properName } from "@/lib/teacherPortfolioNames";
 import { findAboutMember, teacherPath, teacherPhoto, useAboutInstructors } from "@/components/TeacherPortfolios";
 import { Loader2, ArrowLeft, ArrowRight, MapPin, Clock, CalendarDays, Ticket } from "lucide-react";
 import { formatSpaDate, formatSpaTime, spaLocalParts } from "@/lib/businessHours";
@@ -91,7 +92,7 @@ export default function ClassDetail() {
   // Who teaches it: the name on the sessions wins over the class template's.
   const teacherName = useMemo(() => {
     const fromSession = sessions.find((x) => x.instructor?.trim())?.instructor?.trim();
-    return (fromSession || cls?.instructor?.trim() || "");
+    return properName(fromSession || cls?.instructor?.trim() || "");
   }, [sessions, cls]);
   const privateOfferings = useMemo(
     () => (teacherName ? offeringsOf(allPrivate, teacherName, cls?.id) : []),

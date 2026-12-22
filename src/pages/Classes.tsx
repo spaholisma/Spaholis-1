@@ -6,7 +6,7 @@ import { SEO } from "@/components/SEO";
 import { useSiteContent, useSiteSeo } from "@/hooks/useSiteContent";
 import { content as defaults, seo as seoDefaults } from "@/data/content";
 import { cmsEditProps } from "@/lib/cmsEdit";
-import { EVENT_CATEGORIES, useRequestEvents, useUpcomingEvents } from "@/hooks/useClasses";
+import { EVENT_CATEGORIES, groupByEvent, useRequestEvents, useUpcomingEvents } from "@/hooks/useClasses";
 import { EventCard, RequestEventCard } from "@/components/EventCard";
 import { TeacherPortfolios, usePublicTeachers } from "@/components/TeacherPortfolios";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -47,7 +47,8 @@ const ClassesPage = () => {
   }, [hash, navigate]);
 
   // One-off events (workshops, special events, etc.) vs regular weekly classes.
-  const specialEvents = events?.filter((e) => EVENT_CATEGORIES.has(e.classes.category)) ?? [];
+  // One card per event: an event with several dates lists them inside its card.
+  const specialEvents = groupByEvent(events?.filter((e) => EVENT_CATEGORIES.has(e.classes.category)) ?? []);
   const regularEvents = events?.filter((e) => !EVENT_CATEGORIES.has(e.classes.category)) ?? [];
   // Special events offered on request (no date yet): shown with a Request
   // button — unless a date is already on the schedule, then it is booked as usual.
@@ -186,8 +187,8 @@ const ClassesPage = () => {
                   {(cls as any).eventsEyebrow || "Workshops & Special Events"}
                 </p>
                 <div className="space-y-8">
-                  {specialEvents.map((event) => (
-                    <EventCard key={event.id} event={event} />
+                  {specialEvents.map((e) => (
+                    <EventCard key={e.cls.id} sessions={e.sessions} />
                   ))}
                   {requestEvents.map((c) => (
                     <RequestEventCard key={c.id} cls={c} />

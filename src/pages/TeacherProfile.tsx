@@ -58,7 +58,8 @@ export default function TeacherProfile() {
   const { slug = "" } = useParams();
   const { data: sessions = [], isLoading: loadingSessions } = useUpcomingEvents();
   const { portfolios, isLoading } = useTeacherPortfolios(sessions, { teachersOnly: true });
-  const p = portfolios.find((x) => x.slug === teacherSlug(slug));
+  const p = portfolios.find((x) => x.slug === teacherSlug(slug))
+    ?? portfolios.find((x) => x.aliases?.includes(teacherSlug(slug)));
   const [passPick, setPassPick] = useState<PassPick | null>(null);
   const [privatePick, setPrivatePick] = useState<PrivatePick | null>(null);
   const loading = isLoading || loadingSessions;

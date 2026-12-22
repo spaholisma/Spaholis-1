@@ -55,6 +55,8 @@ const pages = {
   TestPayment: () => import("./pages/TestPayment"),
   TestPaymentReturn: () => import("./pages/TestPaymentReturn"),
 };
+// The event promoted right now: its own small file, read after the page.
+const EventPromo = lazy(() => import("./components/EventPromo"));
 const About = lazy(pages.About);
 const SignatureTreatments = lazy(pages.SignatureTreatments);
 const Services = lazy(pages.Services);
@@ -214,6 +216,7 @@ const App = () => (
           <PreviewEditBridge />
           <WhatsAppButton />
           {PROMO_POPUP_ENABLED && <PromoPopup />}
+          <Suspense fallback={null}><EventPromo /></Suspense>
           <PrefetchPages />
           <Suspense fallback={<PageFallback />}>
           <Routes>

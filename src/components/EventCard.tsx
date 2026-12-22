@@ -12,6 +12,7 @@ import { classRequestHref } from "@/lib/classRequests";
 import { useClassVideo } from "@/lib/classVideos";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useTranslation } from "react-i18next";
+import { cn } from "@/lib/utils";
 
 // Branded default shown whenever a class has no image (or a broken one).
 const fallbackImg = "/class-placeholder.jpg";
@@ -51,7 +52,17 @@ export function WatchVideoButton({ classId, title }: { classId: string; title: s
   );
 }
 
-export function EventCard({ event }: { event: ScheduleRow }) {
+/**
+ * One event, whatever the number of its dates: with more than one, the guest
+ * picks the date on the card and RSVP books that one.
+ */
+export function EventCard({ sessions }: { sessions: ScheduleRow[] }) {
+  const { t } = useTranslation();
+  const [pickedId, setPickedId] = useState<string | null>(null);
+  // Until a date is picked: the next one with a free spot.
+  const event = sessions.find((s) => s.id === pickedId)
+    ?? sessions.find((s) => s.spots_remaining > 0)
+    ?? sessions[0];
   const cls = event.classes;
   const soldOut = event.spots_remaining <= 0;
   const [expanded, setExpanded] = useState(false);
@@ -74,7 +85,7 @@ export function EventCard({ event }: { event: ScheduleRow }) {
       <div className="flex-1 p-6 flex flex-col justify-center text-center gap-3">
         {/* Recurring badge + eligibility */}
         <div className="flex flex-wrap items-center justify-center gap-2">
-          {cls.is_recurring && (
+          {(cls.is_recurring || sessions.length > 1) && (
             <span className="inline-block text-xs font-body font-semibold uppercase tracking-wider text-muted-foreground border border-border rounded-full px-3 py-1">
               Multiple Dates
             </span>
@@ -92,6 +103,37 @@ export function EventCard({ event }: { event: ScheduleRow }) {
           {formatSpaDate(event.start_time)} · {formatSpaTime(event.start_time)}
           {cls.location && <> &nbsp;|&nbsp; {cls.location}</>}
         </p>
+
+        {/* Every date of this event */}
+        {sessions.length > 1 && (
+          <div
+            role="group"
+            aria-label={t("classes.pickDate", { defaultValue: "Pick a date" })}
+            className="flex flex-wrap items-center justify-center gap-2"
+          >
+            {sessions.map((s) => {
+              const on = s.id === event.id;
+              const full = s.spots_remaining <= 0;
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => setPickedId(s.id)}
+                  className={cn(
+                    "min-h-10 rounded-full border px-3.5 py-1.5 font-body text-xs font-medium transition-colors",
+                    on
+                      ? "border-spa-sage bg-spa-sage text-spa-cream"
+                      : "border-border text-foreground hover:border-spa-sage hover:bg-spa-sage/10",
+                    full && !on && "text-muted-foreground line-through",
+                  )}
+                >
+                  {formatSpaDate(s.start_time)}
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         {/* Description */}
         {cls.description && (
